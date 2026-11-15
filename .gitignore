@@ -1,0 +1,12 @@
+target/
+**/*.rs.bk
+Cargo.lock
+ui/dist/
+ui/.angular/
+ui/node_modules/
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env

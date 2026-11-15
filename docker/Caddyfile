@@ -1,0 +1,20 @@
+# Flamebase Subdomain Reverse Proxy Configuration
+console.{$DOMAIN} {
+    reverse_proxy console:4000
+}
+
+auth.{$DOMAIN} {
+    reverse_proxy auth:9099
+}
+
+flamestore.{$DOMAIN} {
+    reverse_proxy flamestore:8080
+}
+
+storage.{$DOMAIN} {
+    reverse_proxy storage:9199
+}
+
+functions.{$DOMAIN} {
+    reverse_proxy functions:5001
+}

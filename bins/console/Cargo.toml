@@ -1,0 +1,18 @@
+[package]
+name = "flamebase-console-bin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "flamebase-console"
+path = "src/main.rs"
+
+[dependencies]
+flamebase-common.workspace = true
+flamebase-console.workspace = true
+tokio.workspace = true
+clap.workspace = true
+tracing.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-ui:
+    name: Build Embedded UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: |
+          cd ui
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angular-dist
+          path: ui/dist/flamebase-ui/browser
+
+  build-binaries:
+    name: Build Binaries (${{ matrix.target }})
+    needs: build-ui
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            arch: x86_64
+          - target: aarch64-unknown-linux-musl
+            arch: aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.78.0
+          targets: ${{ matrix.target }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: angular-dist
+          path: ui/dist/flamebase-ui/browser
+
+      - name: Install zigbuild
+        run: cargo install cargo-zigbuild
+
+      - name: Compile Release Binaries
+        run: cargo zigbuild --release --target ${{ matrix.target }}
+
+      - name: Package Archives
+        run: |
+          mkdir -p dist
+          for bin in flamebase-auth flamebase-flamestore flamebase-storage flamebase-functions flamebase-console; do
+            tar -czf dist/${bin}-${{ matrix.arch }}-linux.tar.gz -C target/${{ matrix.target }}/release ${bin}
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.arch }}
+          path: dist/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate Checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
