@@ -14,96 +14,33 @@ interface AdminUser {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="layout">
-      <header class="topbar">
-        <div class="brand">
-          <span class="logo">🔥</span>
-          <span class="title">Flamebase</span>
+    <div class="flex flex-col w-full min-h-screen">
+      <header class="flex items-center justify-between px-8 py-4 bg-slate-800 border-b border-slate-700">
+        <div class="flex items-center gap-2 font-bold text-lg text-slate-50">
+          <span class="text-2xl">🔥</span>
+          <span>Flamebase</span>
         </div>
-        <div class="user-info">
+        <div class="flex items-center gap-4">
           @if (currentUser(); as user) {
-            <span class="username">{{ user.username }} ({{ user.role }})</span>
+            <span class="text-sm text-slate-300">{{ user.username }} ({{ user.role }})</span>
           }
-          <button (click)="logout()" class="btn-logout">Logout</button>
+          <button
+            (click)="logout()"
+            class="bg-slate-700 hover:bg-slate-600 text-slate-50 border border-slate-600 px-3.5 py-1.5 rounded-md text-sm transition-colors"
+          >
+            Logout
+          </button>
         </div>
       </header>
 
-      <main class="content">
-        <div class="welcome-card">
-          <h2>Dashboard</h2>
-          <p>Welcome to Flamebase Console. All services are running and ready.</p>
+      <main class="p-8 max-w-6xl mx-auto w-full">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-7">
+          <h2 class="text-xl font-semibold mb-2 text-slate-50">Dashboard</h2>
+          <p class="text-slate-400 text-sm">Welcome to Flamebase Console. All services are running and ready.</p>
         </div>
       </main>
     </div>
   `,
-  styles: [`
-    .layout {
-      display: flex;
-      flex-direction: column;
-      width: 100vw;
-      min-height: 100vh;
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem 2rem;
-      background-color: #1e293b;
-      border-bottom: 1px solid #334155;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-weight: 700;
-      font-size: 1.15rem;
-      color: #f8fafc;
-    }
-    .logo {
-      font-size: 1.4rem;
-    }
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .username {
-      font-size: 0.9rem;
-      color: #cbd5e1;
-    }
-    .btn-logout {
-      background-color: #334155;
-      color: #f8fafc;
-      border: 1px solid #475569;
-      padding: 0.4rem 0.85rem;
-      border-radius: 6px;
-      font-size: 0.85rem;
-    }
-    .btn-logout:hover {
-      background-color: #475569;
-    }
-    .content {
-      padding: 2rem;
-      max-width: 1200px;
-      margin: 0 auto;
-      width: 100%;
-    }
-    .welcome-card {
-      background-color: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 1.75rem;
-    }
-    .welcome-card h2 {
-      font-size: 1.25rem;
-      margin-bottom: 0.5rem;
-      color: #f8fafc;
-    }
-    .welcome-card p {
-      color: #94a3b8;
-      font-size: 0.95rem;
-    }
-  `]
 })
 export class HomeComponent implements OnInit {
   private http = inject(HttpClient);
