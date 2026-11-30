@@ -16,8 +16,10 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.78.0
           components: rustfmt, clippy
+
+      - name: Create UI dist placeholder
+        run: mkdir -p ui/dist/flamebase-ui/browser
 
       - name: Check Formatting
         run: cargo fmt --all -- --check
