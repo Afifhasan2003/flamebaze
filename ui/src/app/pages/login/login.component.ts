@@ -10,21 +10,23 @@ import { ConfigService } from '../../config.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="login-wrapper">
-      <div class="login-card">
-        <div class="header">
-          <div class="logo">🔥</div>
-          <h1>Flamebase Console</h1>
-          <p>Sign in to manage your backend services</p>
+    <div class="flex items-center justify-center min-h-screen w-full p-4">
+      <div class="bg-slate-800 p-10 rounded-xl border border-slate-700 w-full max-w-md">
+        <div class="text-center mb-8">
+          <div class="text-4xl mb-2">🔥</div>
+          <h1 class="text-2xl font-semibold text-slate-50 mb-1">Flamebase Console</h1>
+          <p class="text-slate-400 text-sm">Sign in to manage your backend services</p>
         </div>
 
         <form (ngSubmit)="onSubmit()">
           @if (errorMessage()) {
-            <div class="error-banner">{{ errorMessage() }}</div>
+            <div class="bg-red-950 text-red-200 px-3.5 py-2.5 rounded-md text-sm mb-5 border border-red-900">
+              {{ errorMessage() }}
+            </div>
           }
 
-          <div class="form-group">
-            <label for="username">Username</label>
+          <div class="mb-5">
+            <label for="username" class="block text-slate-300 text-sm font-medium mb-1.5">Username</label>
             <input
               type="text"
               id="username"
@@ -33,11 +35,12 @@ import { ConfigService } from '../../config.service';
               required
               autocomplete="username"
               placeholder="admin"
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-md text-slate-50 text-sm outline-none focus:border-sky-400"
             />
           </div>
 
-          <div class="form-group">
-            <label for="password">Password</label>
+          <div class="mb-5">
+            <label for="password" class="block text-slate-300 text-sm font-medium mb-1.5">Password</label>
             <input
               type="password"
               id="password"
@@ -46,100 +49,21 @@ import { ConfigService } from '../../config.service';
               required
               autocomplete="current-password"
               placeholder="••••••••••••"
+              class="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-md text-slate-50 text-sm outline-none focus:border-sky-400"
             />
           </div>
 
-          <button type="submit" [disabled]="loading()" class="btn-submit">
+          <button
+            type="submit"
+            [disabled]="loading()"
+            class="w-full py-3 bg-sky-400 hover:bg-sky-300 disabled:opacity-60 disabled:cursor-not-allowed text-slate-900 rounded-md font-semibold text-sm mt-2 transition-colors"
+          >
             {{ loading() ? 'Signing in...' : 'Sign In' }}
           </button>
         </form>
       </div>
     </div>
   `,
-  styles: [`
-    .login-wrapper {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      width: 100vw;
-      padding: 1rem;
-    }
-    .login-card {
-      background-color: #1e293b;
-      padding: 2.5rem;
-      border-radius: 12px;
-      border: 1px solid #334155;
-      width: 100%;
-      max-width: 400px;
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 2rem;
-    }
-    .logo {
-      font-size: 2.5rem;
-      margin-bottom: 0.5rem;
-    }
-    h1 {
-      font-size: 1.5rem;
-      color: #f8fafc;
-      margin-bottom: 0.25rem;
-    }
-    p {
-      color: #94a3b8;
-      font-size: 0.875rem;
-    }
-    .form-group {
-      margin-bottom: 1.25rem;
-    }
-    label {
-      display: block;
-      color: #cbd5e1;
-      font-size: 0.875rem;
-      font-weight: 500;
-      margin-bottom: 0.35rem;
-    }
-    input {
-      width: 100%;
-      padding: 0.65rem 0.85rem;
-      background-color: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 6px;
-      color: #f8fafc;
-      font-size: 0.95rem;
-      outline: none;
-    }
-    input:focus {
-      border-color: #38bdf8;
-    }
-    .error-banner {
-      background-color: #7f1d1d;
-      color: #fecaca;
-      padding: 0.65rem 0.85rem;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      margin-bottom: 1.25rem;
-    }
-    .btn-submit {
-      width: 100%;
-      padding: 0.75rem;
-      background-color: #38bdf8;
-      color: #0f172a;
-      border: none;
-      border-radius: 6px;
-      font-weight: 600;
-      font-size: 0.95rem;
-      margin-top: 0.5rem;
-    }
-    .btn-submit:hover:not(:disabled) {
-      background-color: #7dd3fc;
-    }
-    .btn-submit:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-  `]
 })
 export class LoginComponent implements OnInit {
   private http = inject(HttpClient);
