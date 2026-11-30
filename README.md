@@ -107,6 +107,26 @@ curl -fsSL https://raw.githubusercontent.com/flamebase/installer/main/install.sh
    ```
 4. Access the web console at `http://localhost:4000/_console/`.
 
+### Uninstall
+
+To stop services and remove Flamebase binaries while preserving configuration and data:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/flamebase-org/installer/main/install.sh | sh -s -- --uninstall
+```
+
+Or, if installed in binary mode:
+
+```bash
+flamebase-uninstall
+```
+
+To also remove all config (`/etc/flamebase`), data (`/var/lib/flamebase` or Docker volumes), and the `flamebase` system user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/flamebase-org/installer/main/install.sh | sh -s -- --uninstall --purge
+```
+
 ---
 
 ## Admin Account Initialization
