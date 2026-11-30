@@ -2,6 +2,10 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  LucideAngularModule,
+  Flame, Home, ShieldCheck, Database, HardDrive, Zap, Settings, Download,
+} from 'lucide-angular';
 
 interface AppRecord {
   id: string;
@@ -32,14 +36,14 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, LucideAngularModule],
   template: `
     <div class="flex min-h-screen w-full bg-slate-900 text-slate-50">
       <!-- Firebase-like Left Sidebar -->
       <aside class="w-64 shrink-0 bg-slate-950 border-r border-slate-800 flex flex-col">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <a routerLink="/" class="flex items-center gap-2 text-slate-200 hover:text-white font-semibold text-sm">
-            <span class="text-xl">🔥</span>
+            <lucide-icon [img]="Flame" class="text-orange-400" [size]="18" aria-hidden="true"></lucide-icon>
             <span>Flamebaze</span>
           </a>
           <a routerLink="/" class="text-xs text-slate-400 hover:text-sky-400">All Apps</a>
@@ -57,7 +61,7 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
             (click)="selectSection('overview')"
             [class]="navClass('overview')"
           >
-            <span>🏠</span>
+            <lucide-icon [img]="Home" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Project Overview</span>
           </button>
 
@@ -66,19 +70,19 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
           </div>
 
           <button (click)="selectSection('auth')" [class]="navClass('auth')">
-            <span>🔐</span>
+            <lucide-icon [img]="ShieldCheck" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Authentication</span>
           </button>
           <button (click)="selectSection('flamestore')" [class]="navClass('flamestore')">
-            <span>🗄️</span>
+            <lucide-icon [img]="Database" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Flamestore</span>
           </button>
           <button (click)="selectSection('storage')" [class]="navClass('storage')">
-            <span>📦</span>
+            <lucide-icon [img]="HardDrive" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Storage</span>
           </button>
           <button (click)="selectSection('functions')" [class]="navClass('functions')">
-            <span>⚡</span>
+            <lucide-icon [img]="Zap" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Functions</span>
           </button>
 
@@ -87,7 +91,7 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
           </div>
 
           <button (click)="selectSection('settings')" [class]="navClass('settings')">
-            <span>⚙️</span>
+            <lucide-icon [img]="Settings" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Project Settings</span>
           </button>
         </nav>
@@ -102,8 +106,9 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
           @if (app(); as currentApp) {
             <button
               (click)="downloadSecrets()"
-              class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-md transition-colors"
+              class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-md transition-colors flex items-center gap-1.5"
             >
+              <lucide-icon [img]="Download" [size]="13" aria-hidden="true"></lucide-icon>
               Download Secrets JSON
             </button>
           }
@@ -130,9 +135,10 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
                     </div>
                     <button
                       (click)="downloadSecrets()"
-                      class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-sm px-4 py-2.5 rounded-lg shrink-0 transition-colors"
+                      class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-sm px-4 py-2.5 rounded-lg shrink-0 transition-colors flex items-center gap-2"
                     >
-                      ⬇ Download Secrets JSON
+                      <lucide-icon [img]="Download" [size]="15" aria-hidden="true"></lucide-icon>
+                      Download Secrets JSON
                     </button>
                   </div>
 
@@ -164,22 +170,30 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
 
                   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <button (click)="selectSection('auth')" class="text-left bg-slate-800 hover:border-sky-400/60 border border-slate-700 rounded-xl p-5 transition-colors">
-                      <div class="text-2xl mb-2">🔐</div>
+                      <div class="mb-3">
+                        <lucide-icon [img]="ShieldCheck" [size]="24" class="text-sky-400" aria-hidden="true"></lucide-icon>
+                      </div>
                       <div class="font-semibold text-slate-100 text-sm">Authentication</div>
                       <div class="text-xs text-slate-400 mt-1">Google, Email/Password, Mobile</div>
                     </button>
                     <button (click)="selectSection('flamestore')" class="text-left bg-slate-800 hover:border-sky-400/60 border border-slate-700 rounded-xl p-5 transition-colors">
-                      <div class="text-2xl mb-2">🗄️</div>
+                      <div class="mb-3">
+                        <lucide-icon [img]="Database" [size]="24" class="text-sky-400" aria-hidden="true"></lucide-icon>
+                      </div>
                       <div class="font-semibold text-slate-100 text-sm">Flamestore</div>
                       <div class="text-xs text-slate-400 mt-1">Document database &amp; rules</div>
                     </button>
                     <button (click)="selectSection('storage')" class="text-left bg-slate-800 hover:border-sky-400/60 border border-slate-700 rounded-xl p-5 transition-colors">
-                      <div class="text-2xl mb-2">📦</div>
+                      <div class="mb-3">
+                        <lucide-icon [img]="HardDrive" [size]="24" class="text-sky-400" aria-hidden="true"></lucide-icon>
+                      </div>
                       <div class="font-semibold text-slate-100 text-sm">Storage</div>
                       <div class="text-xs text-slate-400 mt-1">Object &amp; media buckets</div>
                     </button>
                     <button (click)="selectSection('functions')" class="text-left bg-slate-800 hover:border-sky-400/60 border border-slate-700 rounded-xl p-5 transition-colors">
-                      <div class="text-2xl mb-2">⚡</div>
+                      <div class="mb-3">
+                        <lucide-icon [img]="Zap" [size]="24" class="text-sky-400" aria-hidden="true"></lucide-icon>
+                      </div>
                       <div class="font-semibold text-slate-100 text-sm">Functions</div>
                       <div class="text-xs text-slate-400 mt-1">Serverless triggers &amp; HTTP</div>
                     </button>
@@ -210,8 +224,9 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
                   <div class="pt-2">
                     <button
                       (click)="downloadSecrets()"
-                      class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-sm px-4 py-2 rounded-lg transition-colors"
+                      class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-sm px-4 py-2 rounded-lg transition-colors flex items-center gap-2"
                     >
+                      <lucide-icon [img]="Download" [size]="15" aria-hidden="true"></lucide-icon>
                       Download Secrets JSON
                     </button>
                   </div>
@@ -237,6 +252,15 @@ export class AppWorkspaceComponent implements OnInit {
   private http = inject(HttpClient);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+
+  readonly Flame = Flame;
+  readonly Home = Home;
+  readonly ShieldCheck = ShieldCheck;
+  readonly Database = Database;
+  readonly HardDrive = HardDrive;
+  readonly Zap = Zap;
+  readonly Settings = Settings;
+  readonly Download = Download;
 
   app = signal<AppRecord | null>(null);
   secrets = signal<AppSecrets | null>(null);
