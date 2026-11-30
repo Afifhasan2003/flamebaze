@@ -1,5 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
+import { ConfigService } from '../../config.service';
 
 @Component({
   selector: 'app-no-admin',
@@ -27,18 +29,31 @@ import { CommonModule } from '@angular/common';
         </div>
 
         <p class="text-xs text-slate-500 mb-4">After creating the account, reload this page to sign in.</p>
+        @if (stillMissing()) {
+          <p class="text-xs text-amber-400 mb-3">No administrator found yet. Create one with the command above and try again.</p>
+        }
         <button
           (click)="reload()"
-          class="bg-sky-400 hover:bg-sky-300 text-slate-900 px-5 py-2.5 rounded-md font-semibold text-sm transition-colors"
+          [disabled]="checking()"
+          class="bg-sky-400 hover:bg-sky-300 disabled:opacity-60 text-slate-900 px-5 py-2.5 rounded-md font-semibold text-sm transition-colors"
         >
-          Reload Page
+          {{ checking() ? 'Checking...' : 'Reload Page' }}
         </button>
       </div>
     </div>
   `,
 })
-export class NoAdminComponent {
+export class NoAdminComponent implements OnInit {
+  private configService = inject(ConfigService);
+  private router = inject(Router);
+
   copied = signal(false);
+  checking = signal(false);
+  stillMissing = signal(false);
+
+  ngOnInit() {
+    this.checkAdmin(false);
+  }
 
   copyCommand() {
     navigator.clipboard.writeText('flamebase-console admin create admin');
@@ -47,6 +62,26 @@ export class NoAdminComponent {
   }
 
   reload() {
-    window.location.reload();
+    this.checkAdmin(true);
+  }
+
+  private checkAdmin(showFeedback: boolean) {
+    if (showFeedback) {
+      this.checking.set(true);
+      this.stillMissing.set(false);
+    }
+    this.configService.loadConfig().subscribe({
+      next: (cfg) => {
+        this.checking.set(false);
+        if (cfg.has_admin) {
+          this.router.navigate(['/']);
+        } else if (showFeedback) {
+          this.stillMissing.set(true);
+        }
+      },
+      error: () => {
+        this.checking.set(false);
+      },
+    });
   }
 }
