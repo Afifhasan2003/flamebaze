@@ -55,7 +55,7 @@ impl AuthConfig {
             data_dir: Option<String>,
         }
 
-        if let Some(file_cfg) = flamebase_common::config::load_config::<FileConfig>(config_path)? {
+        if let Some(file_cfg) = flamebaze_common::config::load_config::<FileConfig>(config_path)? {
             if let Some(gen) = file_cfg.general {
                 if let Some(dir) = gen.data_dir {
                     config.data_dir = dir;
@@ -74,15 +74,15 @@ impl AuthConfig {
             }
         }
 
-        if let Ok(host_env) = std::env::var("FLAMEBASE_HOST") {
+        if let Ok(host_env) = std::env::var("FLAMEBAZE_HOST") {
             config.host = host_env;
         }
-        if let Ok(port_env) = std::env::var("FLAMEBASE_AUTH_PORT") {
+        if let Ok(port_env) = std::env::var("FLAMEBAZE_AUTH_PORT") {
             if let Ok(p) = port_env.parse::<u16>() {
                 config.port = p;
             }
         }
-        if let Ok(dir_env) = std::env::var("FLAMEBASE_DATA_DIR") {
+        if let Ok(dir_env) = std::env::var("FLAMEBAZE_DATA_DIR") {
             config.data_dir = dir_env;
         }
 

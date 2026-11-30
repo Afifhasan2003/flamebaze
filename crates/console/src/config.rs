@@ -113,7 +113,7 @@ impl ConsoleConfig {
             external_jwt: Option<ExternalJwtConfig>,
         }
 
-        if let Some(file_cfg) = flamebase_common::config::load_config::<FileConfig>(config_path)? {
+        if let Some(file_cfg) = flamebaze_common::config::load_config::<FileConfig>(config_path)? {
             if let Some(gen) = file_cfg.general {
                 if let Some(dir) = gen.data_dir {
                     config.data_dir = PathBuf::from(dir);
@@ -143,19 +143,19 @@ impl ConsoleConfig {
         }
 
         if let Ok(host_env) =
-            std::env::var("FLAMEBASE_CONSOLE_HOST").or_else(|_| std::env::var("FLAMEBASE_HOST"))
+            std::env::var("FLAMEBAZE_CONSOLE_HOST").or_else(|_| std::env::var("FLAMEBAZE_HOST"))
         {
             config.host = host_env;
         }
-        if let Ok(port_env) = std::env::var("FLAMEBASE_CONSOLE_PORT") {
+        if let Ok(port_env) = std::env::var("FLAMEBAZE_CONSOLE_PORT") {
             if let Ok(p) = port_env.parse::<u16>() {
                 config.port = p;
             }
         }
-        if let Ok(dir_env) = std::env::var("FLAMEBASE_DATA_DIR") {
+        if let Ok(dir_env) = std::env::var("FLAMEBAZE_DATA_DIR") {
             config.data_dir = PathBuf::from(dir_env);
         }
-        if let Ok(sec_env) = std::env::var("FLAMEBASE_CONSOLE_SECURE_COOKIE") {
+        if let Ok(sec_env) = std::env::var("FLAMEBAZE_CONSOLE_SECURE_COOKIE") {
             config.secure_cookie = sec_env.eq_ignore_ascii_case("true") || sec_env == "1";
         }
 

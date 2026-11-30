@@ -1,4 +1,4 @@
-use flamebase_auth::config::AuthConfig;
+use flamebaze_auth::config::AuthConfig;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
@@ -15,7 +15,7 @@ fn test_load_from_toml() -> anyhow::Result<()> {
     let mut file = NamedTempFile::new()?;
     let toml_data = r#"
 [general]
-data_dir = "/var/lib/flamebase"
+data_dir = "/var/lib/flamebaze"
 
 [auth]
 host = "127.0.0.1"
@@ -26,6 +26,6 @@ port = 12345
     let cfg = AuthConfig::load(Some(file.path()))?;
     assert_eq!(cfg.host, "127.0.0.1");
     assert_eq!(cfg.port, 12345);
-    assert_eq!(cfg.data_dir, "/var/lib/flamebase");
+    assert_eq!(cfg.data_dir, "/var/lib/flamebaze");
     Ok(())
 }

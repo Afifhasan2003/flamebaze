@@ -1,6 +1,6 @@
-# Flamebase Architecture
+# Flamebaze Architecture
 
-Flamebase is a high-performance, Firebase-compatible backend engineered in Rust, designed for single-node VPS deployments and extensible for enterprise distributed platforms.
+Flamebaze is a high-performance, Firebase-compatible backend engineered in Rust, designed for single-node VPS deployments and extensible for enterprise distributed platforms.
 
 ---
 
@@ -18,18 +18,18 @@ crates/
   functions-gateway/  -> Cloud Functions HTTP routing & worker dispatcher
   console/            -> Admin SQLite database, management CLI, embedded Web UI
 bins/
-  flamebase-auth/           -> Standalone auth daemon
-  flamebase-firestore/      -> Standalone firestore daemon
-  flamebase-storage/        -> Standalone storage daemon
-  flamebase-functions/      -> Standalone functions daemon
-  flamebase-console/        -> Standalone management console & CLI binary
+  flamebaze-auth/           -> Standalone auth daemon
+  flamebaze-flamestore/     -> Standalone firestore daemon
+  flamebaze-storage/        -> Standalone storage daemon
+  flamebaze-functions/      -> Standalone functions daemon
+  flamebaze-console/        -> Standalone management console & CLI binary
 ```
 
 ---
 
 ## Extension Traits & Private SaaS Integration
 
-Flamebase separates service execution logic from cloud tenancy and administrative policies. Every service exposes an identical entry point signature:
+Flamebaze separates service execution logic from cloud tenancy and administrative policies. Every service exposes an identical entry point signature:
 
 ```rust
 pub async fn run(
@@ -40,17 +40,17 @@ pub async fn run(
 ```
 
 ### 1. `QuotaPolicy` Trait
-Defined in `flamebase_common::traits`:
+Defined in `flamebaze_common::traits`:
 ```rust
 pub trait QuotaPolicy: Send + Sync {
     fn check(&self, project: &str, event: QuotaEvent) -> Result<(), QuotaError>;
     fn allows(&self, feature: Feature) -> bool { true }
 }
 ```
-In this open-source repository, public binaries invoke `run()` using `flamebase_common::Unlimited`, which allows all operations and imposes no limits. A private SaaS or multi-tenant repository imports these crates as libraries, supplying a custom `QuotaPolicy` implementation connecting to billing tables or quota services. Do not hardcode limits in open-source crates.
+In this open-source repository, public binaries invoke `run()` using `flamebaze_common::Unlimited`, which allows all operations and imposes no limits. A private SaaS or multi-tenant repository imports these crates as libraries, supplying a custom `QuotaPolicy` implementation connecting to billing tables or quota services. Do not hardcode limits in open-source crates.
 
 ### 2. `AdminAuth` Trait
-Defined in `flamebase_common::traits`:
+Defined in `flamebaze_common::traits`:
 ```rust
 pub trait AdminAuth: Send + Sync {
     fn verify(&self, token: &str) -> Result<AdminIdentity, AdminAuthError>;
@@ -63,6 +63,6 @@ Public binaries utilize local SQLite credentials or `NoAdminAuth`. Enterprise bu
 
 ## Data Layer & Single VPS Target
 
-By default, all services persist data within a unified directory (`./data` or `/var/lib/flamebase`).
+By default, all services persist data within a unified directory (`./data` or `/var/lib/flamebaze`).
 - `admin.db`: SQLite database running in WAL mode with immediate sync.
 - Document and Blob Storage: Written to local partitioned filesystem storage managed under the data directory.

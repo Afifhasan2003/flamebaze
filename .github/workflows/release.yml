@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: angular-dist
-          path: ui/dist/flamebase-ui/browser
+          path: ui/dist/flamebaze-ui/browser
 
   build-binaries:
     name: Build Binaries (${{ matrix.target }})
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: angular-dist
-          path: ui/dist/flamebase-ui/browser
+          path: ui/dist/flamebaze-ui/browser
 
       - name: Setup Zig
         uses: goto-bus-stop/setup-zig@v2
@@ -62,7 +62,7 @@ jobs:
       - name: Package Archives
         run: |
           mkdir -p dist
-          for bin in flamebase-auth flamebase-flamestore flamebase-storage flamebase-functions flamebase-console; do
+          for bin in flamebaze-auth flamebaze-flamestore flamebaze-storage flamebaze-functions flamebaze-console; do
             tar -czf dist/${bin}-${{ matrix.arch }}-linux.tar.gz -C target/${{ matrix.target }}/release ${bin}
           done
 

@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for Flamebase Services
+# Multi-stage Dockerfile for Flamebaze Services
 # Stage 1: Build Angular Console UI
 FROM node:20-alpine AS ui-builder
 WORKDIR /app/ui
@@ -17,19 +17,19 @@ COPY bins ./bins
 COPY rust-toolchain.toml ./
 COPY --from=ui-builder /app/ui/dist ./ui/dist
 
-ARG BIN=flamebase-auth
+ARG BIN=flamebaze-auth
 RUN cargo build --release --bin ${BIN}
 RUN cp /app/target/release/${BIN} /app/target_binary
 
 # Stage 3: Minimal Distroless / Scratch Runtime
 FROM alpine:3.20 AS runtime
 RUN apk add --no-cache ca-certificates tzdata
-RUN addgroup -S -g 1000 flamebase && adduser -S -u 1000 -G flamebase flamebase
-WORKDIR /var/lib/flamebase
-RUN chown -R flamebase:flamebase /var/lib/flamebase
+RUN addgroup -S -g 1000 flamebaze && adduser -S -u 1000 -G flamebaze flamebaze
+WORKDIR /var/lib/flamebaze
+RUN chown -R flamebaze:flamebaze /var/lib/flamebaze
 
-COPY --from=rust-builder /app/target_binary /usr/local/bin/flamebase-service
+COPY --from=rust-builder /app/target_binary /usr/local/bin/flamebaze-service
 
-USER flamebase
-ENV FLAMEBASE_DATA_DIR=/var/lib/flamebase
-ENTRYPOINT ["/usr/local/bin/flamebase-service"]
+USER flamebaze
+ENV FLAMEBAZE_DATA_DIR=/var/lib/flamebaze
+ENTRYPOINT ["/usr/local/bin/flamebaze-service"]

@@ -28,7 +28,7 @@ interface AppRecord {
       <aside class="w-60 shrink-0 bg-slate-950 border-r border-slate-800 flex flex-col">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center gap-2 font-bold text-lg text-slate-50">
           <span class="text-2xl">🔥</span>
-          <span>Flamebase</span>
+          <span>Flamebaze</span>
         </div>
         <nav class="flex-1 p-3 space-y-1">
           <a
@@ -57,7 +57,7 @@ interface AppRecord {
       <!-- Main Content -->
       <div class="flex-1 flex flex-col min-w-0">
         <header class="h-14 px-8 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
-          <h1 class="text-base font-semibold text-slate-100">Your Flamebase Apps</h1>
+          <h1 class="text-base font-semibold text-slate-100">Your Flamebaze Apps</h1>
           <button
             (click)="openCreateModal()"
             class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-md transition-colors"
@@ -80,7 +80,7 @@ interface AppRecord {
                   +
                 </div>
                 <div class="font-semibold text-slate-100 text-sm">Create App</div>
-                <div class="text-xs text-slate-400 mt-1">Add a new Flamebase project</div>
+                <div class="text-xs text-slate-400 mt-1">Add a new Flamebaze project</div>
               </button>
 
               <!-- Existing App Cards -->

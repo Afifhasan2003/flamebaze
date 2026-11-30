@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "flamebase-console", about = "Flamebase Console Service & CLI")]
+#[command(name = "flamebaze-console", about = "Flamebaze Console Service & CLI")]
 pub struct Cli {
     #[arg(short, long, help = "Path to configuration file")]
     pub config: Option<PathBuf>,
@@ -93,7 +93,7 @@ pub fn run_cli_command(cli: &Cli, cfg: &ConsoleConfig) -> anyhow::Result<bool> {
             let admins = store.list_admins()?;
             if admins.is_empty() {
                 println!("No administrators registered yet.");
-                println!("Run: flamebase-console admin create <username>");
+                println!("Run: flamebaze-console admin create <username>");
             } else {
                 println!(
                     "{:<24} {:<16} {:<12} {:<8}",
@@ -120,7 +120,7 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
         )
     } else if let Some(parent) = db_path.parent() {
         if parent.exists() {
-            let probe = parent.join(format!(".flamebase-write-probe-{}", std::process::id()));
+            let probe = parent.join(format!(".flamebaze-write-probe-{}", std::process::id()));
             match std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -145,13 +145,13 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
 
     #[cfg(unix)]
     {
-        if std::env::var_os("FLAMEBASE_ELEVATED").is_none() {
+        if std::env::var_os("FLAMEBAZE_ELEVATED").is_none() {
             if let Ok(exe) = std::env::current_exe() {
                 let target_user = if std::fs::read_to_string("/etc/passwd")
-                    .map(|s| s.lines().any(|l| l.starts_with("flamebase:")))
+                    .map(|s| s.lines().any(|l| l.starts_with("flamebaze:")))
                     .unwrap_or(false)
                 {
-                    Some("flamebase")
+                    Some("flamebaze")
                 } else {
                     None
                 };
@@ -161,7 +161,7 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
                     cmd.args(["-u", user]);
                 }
                 cmd.arg("env")
-                    .arg("FLAMEBASE_ELEVATED=1")
+                    .arg("FLAMEBAZE_ELEVATED=1")
                     .arg(&exe)
                     .args(std::env::args_os().skip(1));
 
@@ -173,7 +173,7 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
     }
 
     anyhow::bail!(
-        "Permission denied writing to '{}'. Run with: sudo -u flamebase {}",
+        "Permission denied writing to '{}'. Run with: sudo -u flamebaze {}",
         db_path.display(),
         std::env::args().collect::<Vec<_>>().join(" ")
     );

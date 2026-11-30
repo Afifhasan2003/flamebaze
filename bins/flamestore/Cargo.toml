@@ -1,17 +1,17 @@
 [package]
-name = "flamebase-flamestore-bin"
+name = "flamebaze-flamestore-bin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "flamebase-flamestore"
+name = "flamebaze-flamestore"
 path = "src/main.rs"
 
 [dependencies]
-flamebase-common.workspace = true
-flamebase-flamestore.workspace = true
+flamebaze-common.workspace = true
+flamebaze-flamestore.workspace = true
 tokio.workspace = true
 clap.workspace = true
 tracing.workspace = true

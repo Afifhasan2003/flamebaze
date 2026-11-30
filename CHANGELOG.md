@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `crates/common`: `QuotaPolicy`, `QuotaEvent`, and `AdminAuth` extension traits.
 - Service crates for `auth`, `firestore`, `storage`, and `functions-gateway` featuring standard `run()` signatures, configuration loaders, and `/healthz` endpoints.
 - `crates/console`: SQLite-backed admin store with argon2id password hashing, SHA-256 session tokens, and rate-limiting.
-- CLI subcommands for `flamebase-console`: `serve`, `admin create`, `admin reset-password`, and `admin list`.
+- CLI subcommands for `flamebaze-console`: `serve`, `admin create`, `admin reset-password`, and `admin list`.
 - Standalone Angular 18/19 sample UI with zero-admin detection and session-authenticated dashboard.
 - Embedded static UI serving via `rust-embed` with SPA fallback.
 - Multi-stage Dockerfile and multi-profile `docker-compose.yml`.

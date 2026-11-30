@@ -19,19 +19,19 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["Flamebase Contributors"]
+authors = ["Flamebaze Contributors"]
 license = "Apache-2.0"
-repository = "https://github.com/flamebase/flamebase"
+repository = "https://github.com/flamebaze/flamebase"
 
 [workspace.dependencies]
-flamebase-common = { path = "crates/common" }
-flamebase-rules = { path = "crates/rules" }
-flamebase-proto = { path = "crates/proto" }
-flamebase-auth = { path = "crates/auth" }
-flamebase-flamestore = { path = "crates/flamestore" }
-flamebase-storage = { path = "crates/storage" }
-flamebase-functions-gateway = { path = "crates/functions-gateway" }
-flamebase-console = { path = "crates/console" }
+flamebaze-common = { path = "crates/common" }
+flamebaze-rules = { path = "crates/rules" }
+flamebaze-proto = { path = "crates/proto" }
+flamebaze-auth = { path = "crates/auth" }
+flamebaze-flamestore = { path = "crates/flamestore" }
+flamebaze-storage = { path = "crates/storage" }
+flamebaze-functions-gateway = { path = "crates/functions-gateway" }
+flamebaze-console = { path = "crates/console" }
 
 axum = { version = "0.7.5", features = ["macros"] }
 tower = { version = "0.4.13" }

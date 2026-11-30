@@ -178,7 +178,7 @@ impl AdminStore {
             anyhow::bail!("Password must be at least 10 characters long");
         }
         let password_hash = Self::hash_password(password)?;
-        let id = flamebase_common::generate_id("adm");
+        let id = flamebaze_common::generate_id("adm");
         let now = chrono_now();
 
         let conn = self.get_conn()?;
@@ -302,7 +302,7 @@ impl AdminStore {
         rand::thread_rng().fill_bytes(&mut raw_bytes);
         let token = hex::encode(raw_bytes);
         let session_hash = Self::hash_token(&token);
-        let id = flamebase_common::generate_id("sess");
+        let id = flamebaze_common::generate_id("sess");
         let expires_at = (epoch_secs() + ttl_seconds as u64).to_string();
 
         let conn = self.get_conn()?;

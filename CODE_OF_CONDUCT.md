@@ -12,5 +12,5 @@ identity and orientation.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders at **security@flamebase.org**.
+reported to the community leaders at **security@flamebaze.org**.
 All complaints will be reviewed and investigated promptly and fairly.

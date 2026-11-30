@@ -7,7 +7,7 @@ pub mod http;
 pub use admin_store::AdminStore;
 pub use config::ConsoleConfig;
 
-use flamebase_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
+use flamebaze_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
 use http::{create_router, ratelimit::RateLimiter, AppState};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -27,10 +27,10 @@ pub async fn run(
         eprintln!();
         eprintln!("============================================================");
         eprintln!(" ATTENTION: No admin exists.");
-        eprintln!(" Run: flamebase-console admin create <username>");
+        eprintln!(" Run: flamebaze-console admin create <username>");
         eprintln!("============================================================");
         eprintln!();
-        tracing::warn!("No admin exists. Run: flamebase-console admin create <username>");
+        tracing::warn!("No admin exists. Run: flamebaze-console admin create <username>");
     } else {
         tracing::info!(registered_admins = admin_count, "Admin store initialized");
     }
@@ -48,7 +48,7 @@ pub async fn run(
     let app = create_router(state);
 
     tracing::info!(
-        service = "flamebase-console",
+        service = "flamebaze-console",
         bind = %addr,
         "Console HTTP service starting"
     );
@@ -61,6 +61,6 @@ pub async fn run(
     .with_graceful_shutdown(wait_for_shutdown_signal())
     .await?;
 
-    tracing::info!(service = "flamebase-console", "Console shutdown complete");
+    tracing::info!(service = "flamebaze-console", "Console shutdown complete");
     Ok(())
 }

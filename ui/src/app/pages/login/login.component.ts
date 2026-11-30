@@ -14,7 +14,7 @@ import { ConfigService } from '../../config.service';
       <div class="bg-slate-800 p-10 rounded-xl border border-slate-700 w-full max-w-md">
         <div class="text-center mb-8">
           <div class="text-4xl mb-2">🔥</div>
-          <h1 class="text-2xl font-semibold text-slate-50 mb-1">Flamebase Console</h1>
+          <h1 class="text-2xl font-semibold text-slate-50 mb-1">Flamebaze Console</h1>
           <p class="text-slate-400 text-sm">Sign in to manage your backend services</p>
         </div>
 

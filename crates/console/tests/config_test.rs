@@ -1,4 +1,4 @@
-use flamebase_console::config::{AdminMode, ConsoleConfig};
+use flamebaze_console::config::{AdminMode, ConsoleConfig};
 use std::io::Write;
 use tempfile::NamedTempFile;
 

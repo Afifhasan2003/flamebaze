@@ -17,7 +17,7 @@ fn require_admin(
         return Ok(());
     }
 
-    let cookie = extract_cookie(headers, "flamebase_session").ok_or_else(|| {
+    let cookie = extract_cookie(headers, "flamebaze_session").ok_or_else(|| {
         (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "error": "Not authenticated" })),
@@ -161,7 +161,7 @@ pub async fn get_app_secrets(
         "projectId": app.project_id,
         "storageBucket": format!("{}.appspot.com", app.project_id),
         "appId": app.id,
-        "flamebase": {
+        "flamebaze": {
             "appName": app.name,
             "consoleUrl": format!("http://{}:{}", host, state.config.port),
             "authUrl": format!("http://{}:9099", host),

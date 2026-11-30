@@ -1,6 +1,6 @@
-# Flamebase Firebase Compatibility Test Suite
+# Flamebaze Firebase Compatibility Test Suite
 
-This directory will contain end-to-end compatibility test suites executing unmodified `firebase-js-sdk` (v10+) and `@google-cloud/*` client libraries directly against Flamebase services.
+This directory will contain end-to-end compatibility test suites executing unmodified `firebase-js-sdk` (v10+) and `@google-cloud/*` client libraries directly against Flamebaze services.
 
 ## Architecture
 
@@ -15,7 +15,7 @@ This directory will contain end-to-end compatibility test suites executing unmod
        |                    |                    |
        v                    v                    v
   http://localhost:9099  http://localhost:8080  http://localhost:9199
-  (flamebase-auth)             (flamebase-firestore)        (flamebase-storage)
+  (flamebaze-auth)             (flamebaze-flamestore)       (flamebaze-storage)
 ```
 
 ## Guiding Principles

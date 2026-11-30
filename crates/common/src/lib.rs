@@ -120,12 +120,12 @@ pub fn load_config<T: for<'de> Deserialize<'de>>(
 ) -> anyhow::Result<Option<T>> {
     let candidate_paths = if let Some(p) = custom_path {
         vec![p.to_path_buf()]
-    } else if let Ok(env_path) = std::env::var("FLAMEBASE_CONFIG") {
+    } else if let Ok(env_path) = std::env::var("FLAMEBAZE_CONFIG") {
         vec![PathBuf::from(env_path)]
     } else {
         vec![
             PathBuf::from("config.toml"),
-            PathBuf::from("/etc/flamebase/config.toml"),
+            PathBuf::from("/etc/flamebaze/config.toml"),
         ]
     };
 
@@ -152,7 +152,7 @@ pub fn init_telemetry(service_name: &str) {
         Err(_) => EnvFilter::new(format!("info,{}=debug", service_name)),
     };
 
-    let format = std::env::var("FLAMEBASE_LOG_FORMAT").unwrap_or_else(|_| "text".to_string());
+    let format = std::env::var("FLAMEBAZE_LOG_FORMAT").unwrap_or_else(|_| "text".to_string());
 
     if format.eq_ignore_ascii_case("json") {
         tracing_subscriber::registry()

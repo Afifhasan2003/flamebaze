@@ -4,7 +4,7 @@ pub mod store;
 pub use config::FlamestoreConfig;
 
 use axum::{http::StatusCode, routing::get, Router};
-use flamebase_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
+use flamebaze_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;
@@ -31,7 +31,7 @@ pub async fn run(
     let app = create_router();
 
     tracing::info!(
-        service = "flamebase-flamestore",
+        service = "flamebaze-flamestore",
         bind = %addr,
         "Service HTTP listener starting"
     );
@@ -42,7 +42,7 @@ pub async fn run(
         .await?;
 
     tracing::info!(
-        service = "flamebase-flamestore",
+        service = "flamebaze-flamestore",
         "Service shutdown complete"
     );
     Ok(())
