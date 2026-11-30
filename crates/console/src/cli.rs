@@ -60,7 +60,10 @@ pub fn run_cli_command(cli: &Cli, cfg: &ConsoleConfig) -> anyhow::Result<bool> {
                 anyhow::bail!("Passwords do not match");
             }
             let rec = store.create_admin(username, &p1, role)?;
-            println!("Successfully created admin '{}' (ID: {}).", rec.username, rec.id);
+            println!(
+                "Successfully created admin '{}' (ID: {}).",
+                rec.username, rec.id
+            );
             Ok(true)
         }
         Some(Commands::Admin(AdminCommands::ResetPassword { username })) => {
@@ -74,7 +77,10 @@ pub fn run_cli_command(cli: &Cli, cfg: &ConsoleConfig) -> anyhow::Result<bool> {
                 anyhow::bail!("Passwords do not match");
             }
             store.reset_password(username, &p1)?;
-            println!("Password for '{}' successfully reset. Existing sessions revoked.", username);
+            println!(
+                "Password for '{}' successfully reset. Existing sessions revoked.",
+                username
+            );
             Ok(true)
         }
         Some(Commands::Admin(AdminCommands::List)) => {
@@ -83,10 +89,16 @@ pub fn run_cli_command(cli: &Cli, cfg: &ConsoleConfig) -> anyhow::Result<bool> {
                 println!("No administrators registered yet.");
                 println!("Run: flamebase-console admin create <username>");
             } else {
-                println!("{:<24} {:<16} {:<12} {:<8}", "ID", "USERNAME", "ROLE", "DISABLED");
+                println!(
+                    "{:<24} {:<16} {:<12} {:<8}",
+                    "ID", "USERNAME", "ROLE", "DISABLED"
+                );
                 println!("{}", "-".repeat(64));
                 for a in admins {
-                    println!("{:<24} {:<16} {:<12} {:<8}", a.id, a.username, a.role, a.disabled);
+                    println!(
+                        "{:<24} {:<16} {:<12} {:<8}",
+                        a.id, a.username, a.role, a.disabled
+                    );
                 }
             }
             Ok(true)

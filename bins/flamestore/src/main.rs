@@ -1,11 +1,14 @@
+use clap::Parser;
 use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
 use flamebase_flamestore::config::FlamestoreConfig;
-use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser, Debug)]
-#[command(name = "flamebase-flamestore", about = "Flamebase Flamestore database server")]
+#[command(
+    name = "flamebase-flamestore",
+    about = "Flamebase Flamestore database server"
+)]
 struct Opts {
     #[arg(short, long, help = "Path to TOML configuration file")]
     config: Option<PathBuf>,
