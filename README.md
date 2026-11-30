@@ -162,6 +162,48 @@ connectFunctionsEmulator(functions, "127.0.0.1", 5001);
 
 ---
 
+## Development
+
+For full setup details see [CONTRIBUTING.md](CONTRIBUTING.md). Here's the quick version:
+
+### Prerequisites
+
+- **Rust** 1.78.0+ (via rustup)
+- **Node.js** 20+ LTS and npm 10+
+
+### Build the UI (required first)
+
+The console crate embeds the Angular SPA at compile time. You must build it before compiling:
+
+```bash
+cd ui && npm install && npm run build && cd ..
+```
+
+### Build & run services
+
+> **Note:** Binary package names have a `-bin` suffix (e.g., `flamebase-console-bin`) because the library crates already use the unsuffixed names. The compiled binary itself is still `flamebase-console`.
+
+```bash
+# Build everything
+cargo build --workspace
+
+# Run a service in dev mode
+cargo run -p flamebase-console-bin       # Console  → port 4000
+cargo run -p flamebase-auth-bin          # Auth     → port 9099
+cargo run -p flamebase-flamestore-bin    # Firestore→ port 8080
+cargo run -p flamebase-storage-bin       # Storage  → port 9199
+cargo run -p flamebase-functions-bin     # Functions→ port 5001
+```
+
+### CLI commands in dev mode
+
+Pass subcommands after `--`:
+
+```bash
+cargo run -p flamebase-console-bin -- admin create myadmin
+cargo run -p flamebase-console-bin -- admin list
+cargo run -p flamebase-console-bin -- admin reset-password myadmin
+```
 ## Development (Makefile)
 
 A `Makefile` is included for streamlined development. Run `make help` to see all targets.

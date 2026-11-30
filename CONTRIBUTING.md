@@ -25,26 +25,70 @@ To preserve the intellectual property integrity of Flamebase:
 
 ### Building and Testing
 
-1. **Build all Rust crates and binaries:**
+1. **Build the UI assets (required before compiling the console crate):**
+   The `flamebase-console` crate embeds the Angular SPA at compile time via `RustEmbed`. You must build the UI first, or the Rust build will fail:
+   ```bash
+   cd ui
+   npm install
+   npm run build
+   cd ..
+   ```
+2. **Build all Rust crates and binaries:**
    ```bash
    cargo build --workspace
    ```
-2. **Run all workspace tests:**
+3. **Run all workspace tests:**
    ```bash
    cargo test --workspace
    ```
-3. **Run linter and formatting checks:**
+4. **Run linter and formatting checks:**
    ```bash
    cargo fmt --all -- --check
    cargo clippy --workspace -- -D warnings
    ```
-4. **Develop the UI (`ui/`):**
-   ```bash
-   cd ui
-   npm install
-   npm run start
-   ```
-   The UI development server runs on `http://localhost:4200` and proxies `/_admin` requests to `http://localhost:4000` via `proxy.conf.json`.
+
+### Running Services in Dev Mode
+
+> **Note:** The binary crates in `bins/` use a `-bin` suffix for their Cargo package name (e.g., `flamebase-console-bin`) to avoid colliding with the library crates in `crates/` (e.g., `flamebase-console`). The compiled binary is still named without the suffix.
+
+Use `cargo run -p <package>-bin` to run individual services:
+
+```bash
+# Run the console service (port 4000)
+cargo run -p flamebase-console-bin
+
+# Run auth service (port 9099)
+cargo run -p flamebase-auth-bin
+
+# Run firestore service (port 8080)
+cargo run -p flamebase-flamestore-bin
+
+# Run storage service (port 9199)
+cargo run -p flamebase-storage-bin
+
+# Run functions gateway (port 5001)
+cargo run -p flamebase-functions-bin
+```
+
+To pass CLI subcommands, use `--` after the package name:
+
+```bash
+# Create an admin user
+cargo run -p flamebase-console-bin -- admin create myadmin
+
+# List admins
+cargo run -p flamebase-console-bin -- admin list
+```
+
+### Developing the UI
+
+```bash
+cd ui
+npm install
+npm run start
+```
+
+The UI development server runs on `http://localhost:4200` and proxies `/_admin` requests to `http://localhost:4000` via `proxy.conf.json`.
 
 ---
 
