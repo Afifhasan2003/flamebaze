@@ -1,6 +1,6 @@
+use clap::Parser;
 use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
 use flamebase_storage::config::StorageConfig;
-use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 

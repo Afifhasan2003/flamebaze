@@ -1,3 +1,4 @@
+use super::{extract_cookie, AppState};
 use axum::{
     extract::State,
     http::{header, HeaderMap, HeaderValue, StatusCode},
@@ -5,7 +6,6 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use super::{extract_cookie, AppState};
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
@@ -32,13 +32,12 @@ pub async fn admin_login(
         .unwrap_or_else(|| "127.0.0.1".to_string());
 
     {
-        let mut limiter = state
-            .rate_limiter
-            .lock()
-            .map_err(|_| (
+        let mut limiter = state.rate_limiter.lock().map_err(|_| {
+            (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({ "error": "Internal synchronization error" })),
-            ))?;
+            )
+        })?;
 
         if limiter.is_locked(&ip) {
             return Err((
@@ -50,7 +49,9 @@ pub async fn admin_login(
         }
     }
 
-    let auth_res = state.store.authenticate(&payload.username, &payload.password);
+    let auth_res = state
+        .store
+        .authenticate(&payload.username, &payload.password);
     match auth_res {
         Ok(Some(admin)) => {
             if let Ok(mut limiter) = state.rate_limiter.lock() {
@@ -63,7 +64,12 @@ pub async fn admin_login(
 
             let token = state
                 .store
-                .create_session(&admin.id, Some(&ip), user_agent, state.config.session_ttl_secs)
+                .create_session(
+                    &admin.id,
+                    Some(&ip),
+                    user_agent,
+                    state.config.session_ttl_secs,
+                )
                 .map_err(|e| {
                     (
                         StatusCode::INTERNAL_SERVER_ERROR,
@@ -71,7 +77,11 @@ pub async fn admin_login(
                     )
                 })?;
 
-            let secure_flag = if state.config.secure_cookie { "; Secure" } else { "" };
+            let secure_flag = if state.config.secure_cookie {
+                "; Secure"
+            } else {
+                ""
+            };
             let cookie_header = format!(
                 "flamebase_session={}; HttpOnly; SameSite=Lax; Path=/; Max-Age={}{}",
                 token, state.config.session_ttl_secs, secure_flag
@@ -90,7 +100,9 @@ pub async fn admin_login(
             });
 
             let mut response = body.into_response();
-            response.headers_mut().insert(header::SET_COOKIE, header_val);
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, header_val);
             Ok(response)
         }
         _ => {
@@ -113,7 +125,11 @@ pub async fn admin_logout(
         let _ = state.store.delete_session(&cookie);
     }
 
-    let secure_flag = if state.config.secure_cookie { "; Secure" } else { "" };
+    let secure_flag = if state.config.secure_cookie {
+        "; Secure"
+    } else {
+        ""
+    };
     let clear_cookie = format!(
         "flamebase_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
         secure_flag
@@ -127,7 +143,9 @@ pub async fn admin_logout(
     })?;
 
     let mut response = Json(serde_json::json!({ "success": true })).into_response();
-    response.headers_mut().insert(header::SET_COOKIE, header_val);
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, header_val);
     Ok(response)
 }
 

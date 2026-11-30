@@ -1,10 +1,10 @@
-pub mod store;
 pub mod config;
+pub mod store;
 
 pub use config::FlamestoreConfig;
 
-use flamebase_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
 use axum::{http::StatusCode, routing::get, Router};
+use flamebase_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;
@@ -41,7 +41,10 @@ pub async fn run(
         .with_graceful_shutdown(wait_for_shutdown_signal())
         .await?;
 
-    tracing::info!(service = "flamebase-flamestore", "Service shutdown complete");
+    tracing::info!(
+        service = "flamebase-flamestore",
+        "Service shutdown complete"
+    );
     Ok(())
 }
 

@@ -105,12 +105,19 @@ fn default_enabled() -> bool {
 pub fn load_config_file<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| anyhow::anyhow!("Failed to read config file at {}: {}", path.display(), e))?;
-    let config: T = toml::from_str(&content)
-        .map_err(|e| anyhow::anyhow!("Failed to parse TOML configuration from {}: {}", path.display(), e))?;
+    let config: T = toml::from_str(&content).map_err(|e| {
+        anyhow::anyhow!(
+            "Failed to parse TOML configuration from {}: {}",
+            path.display(),
+            e
+        )
+    })?;
     Ok(config)
 }
 
-pub fn load_config<T: for<'de> Deserialize<'de>>(custom_path: Option<&Path>) -> anyhow::Result<Option<T>> {
+pub fn load_config<T: for<'de> Deserialize<'de>>(
+    custom_path: Option<&Path>,
+) -> anyhow::Result<Option<T>> {
     let candidate_paths = if let Some(p) = custom_path {
         vec![p.to_path_buf()]
     } else if let Ok(env_path) = std::env::var("FLAMEBASE_CONFIG") {

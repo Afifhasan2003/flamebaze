@@ -1,11 +1,14 @@
+use clap::Parser;
 use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
 use flamebase_functions_gateway::config::FunctionsConfig;
-use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser, Debug)]
-#[command(name = "flamebase-functions", about = "Flamebase Functions Gateway server")]
+#[command(
+    name = "flamebase-functions",
+    about = "Flamebase Functions Gateway server"
+)]
 struct Opts {
     #[arg(short, long, help = "Path to TOML configuration file")]
     config: Option<PathBuf>,
