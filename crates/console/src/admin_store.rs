@@ -143,7 +143,12 @@ impl AdminStore {
         hex::encode(hasher.finalize())
     }
 
-    pub fn create_admin(&self, username: &str, password: &str, role: &str) -> anyhow::Result<AdminRecord> {
+    pub fn create_admin(
+        &self,
+        username: &str,
+        password: &str,
+        role: &str,
+    ) -> anyhow::Result<AdminRecord> {
         if password.len() < 10 {
             anyhow::bail!("Password must be at least 10 characters long");
         }
@@ -184,8 +189,14 @@ impl AdminStore {
             "UPDATE admins SET password_hash = ?1 WHERE id = ?2",
             params![new_hash, admin_id],
         )?;
-        conn.execute("DELETE FROM admin_sessions WHERE admin_id = ?1", params![admin_id])?;
-        conn.execute("DELETE FROM admin_tokens WHERE admin_id = ?1", params![admin_id])?;
+        conn.execute(
+            "DELETE FROM admin_sessions WHERE admin_id = ?1",
+            params![admin_id],
+        )?;
+        conn.execute(
+            "DELETE FROM admin_tokens WHERE admin_id = ?1",
+            params![admin_id],
+        )?;
 
         Ok(())
     }
@@ -213,7 +224,11 @@ impl AdminStore {
         Ok(list)
     }
 
-    pub fn authenticate(&self, username: &str, password: &str) -> anyhow::Result<Option<AdminRecord>> {
+    pub fn authenticate(
+        &self,
+        username: &str,
+        password: &str,
+    ) -> anyhow::Result<Option<AdminRecord>> {
         let conn = self.get_conn()?;
         let mut stmt = conn.prepare(
             "SELECT id, username, password_hash, role, created_at, disabled
@@ -244,7 +259,10 @@ impl AdminStore {
                 }
             }
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(anyhow::anyhow!("Database error during authentication: {}", e)),
+            Err(e) => Err(anyhow::anyhow!(
+                "Database error during authentication: {}",
+                e
+            )),
         }
     }
 
@@ -306,7 +324,8 @@ impl AdminStore {
             Ok((admin, expires_at_str, sess_id)) => {
                 let expires_at = expires_at_str.parse::<u64>().unwrap_or(0);
                 if expires_at < now {
-                    let _ = conn.execute("DELETE FROM admin_sessions WHERE id = ?1", params![sess_id]);
+                    let _ =
+                        conn.execute("DELETE FROM admin_sessions WHERE id = ?1", params![sess_id]);
                     return Ok(None);
                 }
                 if admin.disabled {

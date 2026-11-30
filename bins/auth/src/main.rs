@@ -1,6 +1,6 @@
-use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
-use flamebase_auth::config::AuthConfig;
 use clap::Parser;
+use flamebase_auth::config::AuthConfig;
+use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
 use std::path::PathBuf;
 use std::sync::Arc;
 

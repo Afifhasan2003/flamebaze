@@ -1,7 +1,7 @@
+use super::AppState;
+use crate::config::AdminMode;
 use axum::{extract::State, Json};
 use serde::Serialize;
-use crate::config::AdminMode;
-use super::AppState;
 
 #[derive(Serialize)]
 pub struct ServicesEnabled {

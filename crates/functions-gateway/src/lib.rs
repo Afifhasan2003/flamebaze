@@ -2,8 +2,8 @@ pub mod config;
 
 pub use config::FunctionsConfig;
 
-use flamebase_common::{AdminAuth, QuotaPolicy, wait_for_shutdown_signal};
 use axum::{http::StatusCode, routing::get, Router};
+use flamebase_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;
@@ -40,6 +40,9 @@ pub async fn run(
         .with_graceful_shutdown(wait_for_shutdown_signal())
         .await?;
 
-    tracing::info!(service = "flamebase-functions-gateway", "Service shutdown complete");
+    tracing::info!(
+        service = "flamebase-functions-gateway",
+        "Service shutdown complete"
+    );
     Ok(())
 }

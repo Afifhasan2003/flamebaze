@@ -76,7 +76,8 @@ impl Default for ConsoleConfig {
 impl ConsoleConfig {
     pub fn validate(&self) -> anyhow::Result<()> {
         if self.admin_mode == AdminMode::None {
-            let is_local = self.host == "127.0.0.1" || self.host == "localhost" || self.host == "::1";
+            let is_local =
+                self.host == "127.0.0.1" || self.host == "localhost" || self.host == "::1";
             if !is_local {
                 anyhow::bail!(
                     "Security violation: Admin mode 'none' is only permitted when bound to loopback (127.0.0.1). Current host is '{}'",
@@ -85,7 +86,9 @@ impl ConsoleConfig {
             }
         }
         if self.admin_mode == AdminMode::ExternalJwt {
-            anyhow::bail!("external_jwt admin authentication mode is not implemented in this build");
+            anyhow::bail!(
+                "external_jwt admin authentication mode is not implemented in this build"
+            );
         }
         Ok(())
     }
@@ -144,7 +147,9 @@ impl ConsoleConfig {
             }
         }
 
-        if let Ok(host_env) = std::env::var("FLAMEBASE_CONSOLE_HOST").or_else(|_| std::env::var("FLAMEBASE_HOST")) {
+        if let Ok(host_env) =
+            std::env::var("FLAMEBASE_CONSOLE_HOST").or_else(|_| std::env::var("FLAMEBASE_HOST"))
+        {
             config.host = host_env;
         }
         if let Ok(port_env) = std::env::var("FLAMEBASE_CONSOLE_PORT") {

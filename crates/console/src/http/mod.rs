@@ -2,6 +2,9 @@ pub mod config;
 pub mod login;
 pub mod ratelimit;
 
+use crate::admin_store::AdminStore;
+use crate::config::ConsoleConfig;
+use crate::embed::Asset;
 use axum::{
     body::Body,
     http::{header, HeaderMap, StatusCode, Uri},
@@ -9,11 +12,8 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use std::sync::{Arc, Mutex};
-use crate::admin_store::AdminStore;
-use crate::config::ConsoleConfig;
-use crate::embed::Asset;
 use ratelimit::RateLimiter;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -88,7 +88,9 @@ async fn static_or_spa_handler(uri: Uri) -> Response {
         Response::builder()
             .status(StatusCode::NOT_FOUND)
             .header(header::CONTENT_TYPE, "text/plain")
-            .body(Body::from("Console UI assets not found. Run 'npm run build' inside ui/."))
+            .body(Body::from(
+                "Console UI assets not found. Run 'npm run build' inside ui/.",
+            ))
             .unwrap_or_else(|_| Response::new(Body::empty()))
     }
 }
