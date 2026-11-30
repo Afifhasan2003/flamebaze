@@ -1,18 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AdminMode {
+    #[default]
     Password,
     None,
     ExternalJwt,
-}
-
-impl Default for AdminMode {
-    fn default() -> Self {
-        Self::Password
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
