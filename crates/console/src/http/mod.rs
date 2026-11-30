@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod config;
 pub mod login;
 pub mod ratelimit;
@@ -29,6 +30,9 @@ pub fn create_router(state: AppState) -> Router {
         .route("/_admin/login", post(login::admin_login))
         .route("/_admin/logout", post(login::admin_logout))
         .route("/_admin/me", get(login::admin_me))
+        .route("/_admin/apps", get(apps::list_apps).post(apps::create_app))
+        .route("/_admin/apps/:id", get(apps::get_app))
+        .route("/_admin/apps/:id/secrets", get(apps::get_app_secrets))
         .fallback(static_or_spa_handler)
         .with_state(state)
 }

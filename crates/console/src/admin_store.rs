@@ -4,6 +4,7 @@ use argon2::{
 };
 use rand::RngCore;
 use rusqlite::{params, Connection};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -26,6 +27,15 @@ pub struct AdminSummary {
     pub role: String,
     pub created_at: String,
     pub disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppRecord {
+    pub id: String,
+    pub name: String,
+    pub project_id: String,
+    pub api_key: String,
+    pub created_at: String,
 }
 
 #[derive(Clone)]
@@ -105,6 +115,21 @@ impl AdminStore {
 
                 INSERT INTO schema_version (version, applied_at)
                 VALUES (1, datetime('now'));",
+            )?;
+        }
+
+        if version < 2 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS apps (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    project_id TEXT UNIQUE NOT NULL,
+                    api_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                INSERT INTO schema_version (version, applied_at)
+                VALUES (2, datetime('now'));",
             )?;
         }
 
@@ -346,6 +371,93 @@ impl AdminStore {
             params![session_hash],
         )?;
         Ok(())
+    }
+
+    pub fn list_apps(&self) -> anyhow::Result<Vec<AppRecord>> {
+        let conn = self.get_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, project_id, api_key, created_at FROM apps ORDER BY created_at DESC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(AppRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                project_id: row.get(2)?,
+                api_key: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+
+        let mut apps = Vec::new();
+        for row in rows {
+            apps.push(row?);
+        }
+        Ok(apps)
+    }
+
+    pub fn create_app(&self, name: &str, project_id: Option<&str>) -> anyhow::Result<AppRecord> {
+        let mut rand_bytes = [0u8; 16];
+        OsRng.fill_bytes(&mut rand_bytes);
+        let id = format!(
+            "1:{}:web:{}",
+            u32::from_be_bytes([rand_bytes[0], rand_bytes[1], rand_bytes[2], rand_bytes[3]]),
+            hex::encode(&rand_bytes[4..12])
+        );
+
+        let mut key_bytes = [0u8; 16];
+        OsRng.fill_bytes(&mut key_bytes);
+        let api_key = format!("fb_{}", hex::encode(key_bytes));
+
+        let slug = match project_id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(pid) => pid.to_lowercase(),
+            None => {
+                let base: String = name
+                    .to_lowercase()
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                    .collect();
+                let trimmed = base.trim_matches('-');
+                let prefix = if trimmed.is_empty() { "app" } else { trimmed };
+                format!("{}-{}", prefix, hex::encode(&rand_bytes[12..15]))
+            }
+        };
+
+        let created_at = chrono_now();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO apps (id, name, project_id, api_key, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, slug, api_key, created_at],
+        )?;
+
+        Ok(AppRecord {
+            id,
+            name: name.to_string(),
+            project_id: slug,
+            api_key,
+            created_at,
+        })
+    }
+
+    pub fn get_app(&self, id: &str) -> anyhow::Result<Option<AppRecord>> {
+        let conn = self.get_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, project_id, api_key, created_at FROM apps WHERE id = ?1 OR project_id = ?1",
+        )?;
+        let mut rows = stmt.query_map(params![id], |row| {
+            Ok(AppRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                project_id: row.get(2)?,
+                api_key: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?;
+
+        if let Some(row) = rows.next() {
+            Ok(Some(row?))
+        } else {
+            Ok(None)
+        }
     }
 }
 
