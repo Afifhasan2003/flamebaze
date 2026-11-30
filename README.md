@@ -204,6 +204,45 @@ cargo run -p flamebase-console-bin -- admin create myadmin
 cargo run -p flamebase-console-bin -- admin list
 cargo run -p flamebase-console-bin -- admin reset-password myadmin
 ```
+## Development (Makefile)
+
+A `Makefile` is included for streamlined development. Run `make help` to see all targets.
+
+```bash
+# First-time setup (installs npm deps + builds UI)
+make setup
+
+# Build everything (UI + Rust workspace)
+make build
+
+# Run all services concurrently (Ctrl+C stops all)
+make run-all
+
+# Run a single service
+make run-console       # Console  → :4000
+make run-auth          # Auth     → :9099
+make run-flamestore    # Firestore→ :8080
+make run-storage       # Storage  → :9199
+make run-functions     # Functions→ :5001
+
+# Admin management
+make admin-create USER=myadmin
+make admin-list
+make admin-reset USER=myadmin
+
+# Code quality (CI equivalent)
+make check             # fmt --check + clippy + tests
+make fmt               # auto-fix formatting
+
+# Docker
+make docker-up         # start all containers
+make docker-down       # tear down
+
+# Cleanup
+make clean             # cargo clean + remove ui/dist
+```
+
+For detailed setup and contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
