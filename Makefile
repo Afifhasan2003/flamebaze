@@ -4,7 +4,8 @@
        admin-create admin-list admin-reset \
        fmt lint test check \
        docker-up docker-down docker-build docker-logs \
-       clean clean-data
+       clean clean-data \
+       _ensure-ui-deps _require-ui
 
 .DEFAULT_GOAL := help
 
@@ -35,10 +36,10 @@ setup: ui-install ui-build ## First-time setup (install deps + build UI)
 ui-install: ## Install UI npm dependencies
 	cd $(UI_DIR) && $(NPM) install
 
-ui-build: ## Build Angular SPA (required before Rust compilation)
+ui-build: _ensure-ui-deps ## Build Angular SPA (required before Rust compilation)
 	cd $(UI_DIR) && $(NPM) run build
 
-ui-dev: ## Start Angular dev server on :4200 (proxies to :4000)
+ui-dev: _ensure-ui-deps ## Start Angular dev server on :4200 (proxies to :4000)
 	cd $(UI_DIR) && $(NPM) run start
 
 # ── Build ──────────────────────────────────────────────────────────
@@ -135,6 +136,14 @@ clean-data: ## Remove local data directory (SQLite DBs, uploads)
 	@echo "  ✓ Local data directory removed."
 
 # ── Internal Guards ────────────────────────────────────────────────
+_ensure-ui-deps:
+	@if [ ! -d "$(UI_DIR)/node_modules" ]; then \
+		echo ""; \
+		echo "  → UI dependencies not found at $(UI_DIR)/node_modules, installing..."; \
+		echo ""; \
+		$(MAKE) ui-install; \
+	fi
+
 _require-ui:
 	@if [ ! -d "$(UI_DIST)" ]; then \
 		echo ""; \
