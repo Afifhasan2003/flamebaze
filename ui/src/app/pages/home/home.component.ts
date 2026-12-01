@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
+import { LucideAngularModule, Flame, LayoutGrid, Plus, LogOut } from 'lucide-angular';
 
 interface AdminUser {
   id: string;
@@ -21,13 +22,13 @@ interface AppRecord {
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule],
   template: `
     <div class="flex min-h-screen w-full bg-slate-900 text-slate-50">
       <!-- Sidebar -->
       <aside class="w-60 shrink-0 bg-slate-950 border-r border-slate-800 flex flex-col">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center gap-2 font-bold text-lg text-slate-50">
-          <span class="text-2xl">🔥</span>
+          <lucide-icon [img]="Flame" class="text-orange-400" [size]="22" aria-hidden="true"></lucide-icon>
           <span>Flamebaze</span>
         </div>
         <nav class="flex-1 p-3 space-y-1">
@@ -35,7 +36,7 @@ interface AppRecord {
             routerLink="/"
             class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm bg-sky-500/15 text-sky-400 font-medium"
           >
-            <span>📱</span>
+            <lucide-icon [img]="LayoutGrid" [size]="16" aria-hidden="true"></lucide-icon>
             <span>Apps</span>
           </a>
         </nav>
@@ -47,8 +48,9 @@ interface AppRecord {
           }
           <button
             (click)="logout()"
-            class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+            class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
           >
+            <lucide-icon [img]="LogOut" [size]="12" aria-hidden="true"></lucide-icon>
             Logout
           </button>
         </div>
@@ -60,9 +62,10 @@ interface AppRecord {
           <h1 class="text-base font-semibold text-slate-100">Your Flamebaze Apps</h1>
           <button
             (click)="openCreateModal()"
-            class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-md transition-colors"
+            class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-md transition-colors flex items-center gap-1.5"
           >
-            + Create App
+            <lucide-icon [img]="Plus" [size]="14" aria-hidden="true"></lucide-icon>
+            Create App
           </button>
         </header>
 
@@ -76,8 +79,8 @@ interface AppRecord {
                 (click)="openCreateModal()"
                 class="flex flex-col items-center justify-center min-h-[168px] rounded-xl border-2 border-dashed border-slate-700 hover:border-sky-400 bg-slate-900/50 hover:bg-slate-800/50 p-6 text-center transition-colors group"
               >
-                <div class="w-10 h-10 rounded-full bg-sky-400/10 text-sky-400 flex items-center justify-center text-2xl font-light mb-3 group-hover:bg-sky-400/20">
-                  +
+                <div class="w-10 h-10 rounded-full bg-sky-400/10 text-sky-400 flex items-center justify-center mb-3 group-hover:bg-sky-400/20">
+                  <lucide-icon [img]="Plus" [size]="22" aria-hidden="true"></lucide-icon>
                 </div>
                 <div class="font-semibold text-slate-100 text-sm">Create App</div>
                 <div class="text-xs text-slate-400 mt-1">Add a new Flamebaze project</div>
@@ -170,6 +173,11 @@ interface AppRecord {
 export class HomeComponent implements OnInit {
   private http = inject(HttpClient);
   private router = inject(Router);
+
+  readonly Flame = Flame;
+  readonly LayoutGrid = LayoutGrid;
+  readonly Plus = Plus;
+  readonly LogOut = LogOut;
 
   currentUser = signal<AdminUser | null>(null);
   apps = signal<AppRecord[]>([]);

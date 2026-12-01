@@ -4,16 +4,19 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { ConfigService } from '../../config.service';
+import { LucideAngularModule, Flame } from 'lucide-angular';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <div class="flex items-center justify-center min-h-screen w-full p-4">
       <div class="bg-slate-800 p-10 rounded-xl border border-slate-700 w-full max-w-md">
         <div class="text-center mb-8">
-          <div class="text-4xl mb-2">🔥</div>
+          <div class="flex justify-center mb-3">
+            <lucide-icon [img]="Flame" class="text-orange-400" [size]="40" aria-hidden="true"></lucide-icon>
+          </div>
           <h1 class="text-2xl font-semibold text-slate-50 mb-1">Flamebaze Console</h1>
           <p class="text-slate-400 text-sm">Sign in to manage your backend services</p>
         </div>
@@ -69,6 +72,8 @@ export class LoginComponent implements OnInit {
   private http = inject(HttpClient);
   private configService = inject(ConfigService);
   private router = inject(Router);
+
+  readonly Flame = Flame;
 
   username = '';
   password = '';

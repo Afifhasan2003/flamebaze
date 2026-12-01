@@ -2,15 +2,17 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ConfigService } from '../../config.service';
+import { LucideAngularModule, Copy, Check, AlertTriangle } from 'lucide-angular';
 
 @Component({
   selector: 'app-no-admin',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LucideAngularModule],
   template: `
     <div class="flex items-center justify-center min-h-screen w-full p-4">
       <div class="bg-slate-800 p-10 rounded-xl border border-slate-700 max-w-lg w-full text-center">
         <div class="inline-block bg-amber-500 text-amber-950 text-xs font-bold uppercase px-3 py-1 rounded-full mb-5">
+          <lucide-icon [img]="AlertTriangle" [size]="16" class="inline-block mr-1 align-text-bottom" aria-hidden="true"></lucide-icon>
           Bootstrap Required
         </div>
         <h1 class="text-2xl font-semibold mb-3 text-slate-100">No Administrator Configured</h1>
@@ -22,9 +24,15 @@ import { ConfigService } from '../../config.service';
           <code class="font-mono text-sky-400 text-sm truncate">flamebaze-console admin create &lt;username&gt;</code>
           <button
             (click)="copyCommand()"
-            class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-md text-xs shrink-0 transition-colors"
+            class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-md text-xs shrink-0 transition-colors flex items-center gap-1.5"
           >
-            {{ copied() ? 'Copied!' : 'Copy' }}
+            @if (copied()) {
+              <lucide-icon [img]="Check" [size]="13" aria-hidden="true"></lucide-icon>
+              Copied!
+            } @else {
+              <lucide-icon [img]="Copy" [size]="13" aria-hidden="true"></lucide-icon>
+              Copy
+            }
           </button>
         </div>
 
@@ -46,6 +54,10 @@ import { ConfigService } from '../../config.service';
 export class NoAdminComponent implements OnInit {
   private configService = inject(ConfigService);
   private router = inject(Router);
+
+  readonly Copy = Copy;
+  readonly Check = Check;
+  readonly AlertTriangle = AlertTriangle;
 
   copied = signal(false);
   checking = signal(false);
