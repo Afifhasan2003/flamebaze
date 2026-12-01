@@ -1,18 +1,18 @@
-# Contributing to Flamebase
+# Contributing to Flamebaze
 
-Thank you for your interest in contributing to Flamebase! We welcome pull requests, bug reports, and suggestions.
+Thank you for your interest in contributing to Flamebaze! We welcome pull requests, bug reports, and suggestions.
 
 ---
 
 ## Clean-Room Engineering Policy
 
-To preserve the intellectual property integrity of Flamebase:
+To preserve the intellectual property integrity of Flamebaze:
 1. **Never copy or decompile source code** from proprietary Google services, Firebase SDK internals that are closed-source, or non-open binaries.
 2. Contributions must be written from scratch using **clean-room principles** based strictly on:
    - Public open-source SDK repositories (e.g., `firebase-js-sdk`, `firebase-android-sdk`).
    - Official public API documentation and OpenAPI/Protobuf specifications.
    - Observable HTTP/WebSocket/gRPC network behavior and wire protocols.
-3. **Trademark Policy**: Do not name crates, APIs, or binaries "Firebase". Use "Flamebase" or "flamebase-*" as project designations. Use "Firebase-compatible" solely when describing protocol compatibility.
+3. **Trademark Policy**: Do not name crates, APIs, or binaries "Firebase". Use "Flamebaze" or "flamebaze-*" as project designations. Use "Firebase-compatible" solely when describing protocol compatibility.
 
 ---
 
@@ -26,7 +26,7 @@ To preserve the intellectual property integrity of Flamebase:
 ### Building and Testing
 
 1. **Build the UI assets (required before compiling the console crate):**
-   The `flamebase-console` crate embeds the Angular SPA at compile time via `RustEmbed`. You must build the UI first, or the Rust build will fail:
+   The `flamebaze-console` crate embeds the Angular SPA at compile time via `RustEmbed`. You must build the UI first, or the Rust build will fail:
    ```bash
    cd ui
    npm install
@@ -49,35 +49,35 @@ To preserve the intellectual property integrity of Flamebase:
 
 ### Running Services in Dev Mode
 
-> **Note:** The binary crates in `bins/` use a `-bin` suffix for their Cargo package name (e.g., `flamebase-console-bin`) to avoid colliding with the library crates in `crates/` (e.g., `flamebase-console`). The compiled binary is still named without the suffix.
+> **Note:** The binary crates in `bins/` use a `-bin` suffix for their Cargo package name (e.g., `flamebaze-console-bin`) to avoid colliding with the library crates in `crates/` (e.g., `flamebaze-console`). The compiled binary is still named without the suffix.
 
 Use `cargo run -p <package>-bin` to run individual services:
 
 ```bash
 # Run the console service (port 4000)
-cargo run -p flamebase-console-bin
+cargo run -p flamebaze-console-bin
 
 # Run auth service (port 9099)
-cargo run -p flamebase-auth-bin
+cargo run -p flamebaze-auth-bin
 
 # Run firestore service (port 8080)
-cargo run -p flamebase-flamestore-bin
+cargo run -p flamebaze-flamestore-bin
 
 # Run storage service (port 9199)
-cargo run -p flamebase-storage-bin
+cargo run -p flamebaze-storage-bin
 
 # Run functions gateway (port 5001)
-cargo run -p flamebase-functions-bin
+cargo run -p flamebaze-functions-bin
 ```
 
 To pass CLI subcommands, use `--` after the package name:
 
 ```bash
 # Create an admin user
-cargo run -p flamebase-console-bin -- admin create myadmin
+cargo run -p flamebaze-console-bin -- admin create myadmin
 
 # List admins
-cargo run -p flamebase-console-bin -- admin list
+cargo run -p flamebaze-console-bin -- admin list
 ```
 
 ### Developing the UI
@@ -105,7 +105,7 @@ crates/
   storage/             # Storage service library and router
   functions-gateway/   # Functions gateway and request router
   console/             # Console admin store, CLI commands, and embedded UI HTTP server
-bins/                  # Standalone service binaries (flamebase-auth, flamebase-console, etc.)
+bins/                  # Standalone service binaries (flamebaze-auth, flamebaze-console, etc.)
 ui/                    # Angular standalone SPA dashboard
 workers/node-runner/   # Isolated execution runner for node functions
 docs/                  # Architecture and configuration documentation

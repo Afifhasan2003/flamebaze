@@ -1,4 +1,4 @@
-# flamebase-console
+# flamebaze-console
 
 Management console service, embedded administration UI, and administrator identity store.
 
@@ -10,5 +10,5 @@ Management console service, embedded administration UI, and administrator identi
 - **Embedded Web UI:** Pre-built Angular single-page application served via `rust-embed` under `/_console/`.
 - **Zero Default Credentials:** Operators must initialize administrators via the local CLI:
   ```bash
-  flamebase-console admin create <username>
+  flamebaze-console admin create <username>
   ```

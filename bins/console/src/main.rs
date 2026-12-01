@@ -1,13 +1,13 @@
 use clap::Parser;
-use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
-use flamebase_console::cli::{run_cli_command, Cli};
-use flamebase_console::config::ConsoleConfig;
+use flamebaze_common::{init_telemetry, NoAdminAuth, Unlimited};
+use flamebaze_console::cli::{run_cli_command, Cli};
+use flamebaze_console::config::ConsoleConfig;
 use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    init_telemetry("flamebase-console");
+    init_telemetry("flamebaze-console");
 
     let cfg = ConsoleConfig::load(cli.config.as_deref())?;
 
@@ -18,5 +18,5 @@ async fn main() -> anyhow::Result<()> {
     let quota = Arc::new(Unlimited);
     let admin_auth = Arc::new(NoAdminAuth);
 
-    flamebase_console::run(cfg, quota, admin_auth).await
+    flamebaze_console::run(cfg, quota, admin_auth).await
 }

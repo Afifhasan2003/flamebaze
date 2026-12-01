@@ -1,17 +1,17 @@
 [package]
-name = "flamebase-functions-bin"
+name = "flamebaze-functions-bin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "flamebase-functions"
+name = "flamebaze-functions"
 path = "src/main.rs"
 
 [dependencies]
-flamebase-common.workspace = true
-flamebase-functions-gateway.workspace = true
+flamebaze-common.workspace = true
+flamebaze-functions-gateway.workspace = true
 tokio.workspace = true
 clap.workspace = true
 tracing.workspace = true

@@ -32,5 +32,5 @@ session_ttl_secs = 86400
 
 [console.external_jwt]
 issuer = "https://auth.example.com/"
-audience = "flamebase-console"
+audience = "flamebaze-console"
 jwks_url = "https://auth.example.com/.well-known/jwks.json"

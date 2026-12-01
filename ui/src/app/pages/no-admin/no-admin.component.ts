@@ -15,11 +15,11 @@ import { ConfigService } from '../../config.service';
         </div>
         <h1 class="text-2xl font-semibold mb-3 text-slate-100">No Administrator Configured</h1>
         <p class="text-slate-400 text-sm leading-relaxed mb-6">
-          Flamebase does not use default credentials. Create your initial admin account using the host CLI:
+          Flamebaze does not use default credentials. Create your initial admin account using the host CLI:
         </p>
 
         <div class="bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 flex items-center justify-between mb-6 gap-3">
-          <code class="font-mono text-sky-400 text-sm truncate">flamebase-console admin create &lt;username&gt;</code>
+          <code class="font-mono text-sky-400 text-sm truncate">flamebaze-console admin create &lt;username&gt;</code>
           <button
             (click)="copyCommand()"
             class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-md text-xs shrink-0 transition-colors"
@@ -56,7 +56,7 @@ export class NoAdminComponent implements OnInit {
   }
 
   copyCommand() {
-    navigator.clipboard.writeText('flamebase-console admin create admin');
+    navigator.clipboard.writeText('flamebaze-console admin create admin');
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);
   }

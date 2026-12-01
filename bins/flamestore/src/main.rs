@@ -1,13 +1,13 @@
 use clap::Parser;
-use flamebase_common::{init_telemetry, NoAdminAuth, Unlimited};
-use flamebase_flamestore::config::FlamestoreConfig;
+use flamebaze_common::{init_telemetry, NoAdminAuth, Unlimited};
+use flamebaze_flamestore::config::FlamestoreConfig;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "flamebase-flamestore",
-    about = "Flamebase Flamestore database server"
+    name = "flamebaze-flamestore",
+    about = "Flamebaze Flamestore database server"
 )]
 struct Opts {
     #[arg(short, long, help = "Path to TOML configuration file")]
@@ -17,11 +17,11 @@ struct Opts {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let opts = Opts::parse();
-    init_telemetry("flamebase-flamestore");
+    init_telemetry("flamebaze-flamestore");
 
     let cfg = FlamestoreConfig::load(opts.config.as_deref())?;
     let quota = Arc::new(Unlimited);
     let admin_auth = Arc::new(NoAdminAuth);
 
-    flamebase_flamestore::run(cfg, quota, admin_auth).await
+    flamebaze_flamestore::run(cfg, quota, admin_auth).await
 }

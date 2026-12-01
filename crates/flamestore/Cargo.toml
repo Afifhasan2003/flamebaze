@@ -1,5 +1,5 @@
 [package]
-name = "flamebase-flamestore"
+name = "flamebaze-flamestore"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ authors.workspace = true
 
 [dependencies]
 async-trait.workspace = true
-flamebase-common.workspace = true
+flamebaze-common.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tower.workspace = true

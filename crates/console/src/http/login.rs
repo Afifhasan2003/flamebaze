@@ -83,7 +83,7 @@ pub async fn admin_login(
                 ""
             };
             let cookie_header = format!(
-                "flamebase_session={}; HttpOnly; SameSite=Lax; Path=/; Max-Age={}{}",
+                "flamebaze_session={}; HttpOnly; SameSite=Lax; Path=/; Max-Age={}{}",
                 token, state.config.session_ttl_secs, secure_flag
             );
 
@@ -121,7 +121,7 @@ pub async fn admin_logout(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Response, (StatusCode, Json<serde_json::Value>)> {
-    if let Some(cookie) = extract_cookie(&headers, "flamebase_session") {
+    if let Some(cookie) = extract_cookie(&headers, "flamebaze_session") {
         let _ = state.store.delete_session(&cookie);
     }
 
@@ -131,7 +131,7 @@ pub async fn admin_logout(
         ""
     };
     let clear_cookie = format!(
-        "flamebase_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
+        "flamebaze_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}",
         secure_flag
     );
 
@@ -160,7 +160,7 @@ pub async fn admin_me(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<MeResponse>, (StatusCode, Json<serde_json::Value>)> {
-    let cookie = extract_cookie(&headers, "flamebase_session").ok_or_else(|| {
+    let cookie = extract_cookie(&headers, "flamebaze_session").ok_or_else(|| {
         (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "error": "Not authenticated" })),

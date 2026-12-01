@@ -1,7 +1,7 @@
 {
-  "name": "flamebase-node-runner",
+  "name": "flamebaze-node-runner",
   "version": "0.1.0",
-  "description": "Flamebase Cloud Functions NodeJS execution worker",
+  "description": "Flamebaze Cloud Functions NodeJS execution worker",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"

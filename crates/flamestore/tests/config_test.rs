@@ -1,4 +1,4 @@
-use flamebase_flamestore::config::FlamestoreConfig;
+use flamebaze_flamestore::config::FlamestoreConfig;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
@@ -15,7 +15,7 @@ fn test_load_from_toml() -> anyhow::Result<()> {
     let mut file = NamedTempFile::new()?;
     let toml_data = r#"
 [general]
-data_dir = "/var/lib/flamebase"
+data_dir = "/var/lib/flamebaze"
 
 [flamestore]
 host = "127.0.0.1"
@@ -26,6 +26,6 @@ port = 18080
     let cfg = FlamestoreConfig::load(Some(file.path()))?;
     assert_eq!(cfg.host, "127.0.0.1");
     assert_eq!(cfg.port, 18080);
-    assert_eq!(cfg.data_dir, "/var/lib/flamebase");
+    assert_eq!(cfg.data_dir, "/var/lib/flamebaze");
     Ok(())
 }

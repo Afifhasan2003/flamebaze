@@ -1,4 +1,4 @@
-# Flamebase Subdomain Reverse Proxy Configuration
+# Flamebaze Subdomain Reverse Proxy Configuration
 console.{$DOMAIN} {
     reverse_proxy console:4000
 }

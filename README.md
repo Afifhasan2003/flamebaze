@@ -1,14 +1,14 @@
-# Flamebase
+# Flamebaze
 
 > **Status:** Early development (scaffold stage). Not yet production ready.
 
-Flamebase is an open-source, self-hosted, Firebase-compatible backend suite designed for single-node VPS environments. It allows standard client applications using the unmodified `firebase-js-sdk` to connect simply by pointing the SDK emulator/custom endpoints to your self-hosted Flamebase instance.
+Flamebaze is an open-source, self-hosted, Firebase-compatible backend suite designed for single-node VPS environments. It allows standard client applications using the unmodified `firebase-js-sdk` to connect simply by pointing the SDK emulator/custom endpoints to your self-hosted Flamebaze instance.
 
 ---
 
 ## Architecture Overview
 
-Flamebase is structured as modular, independent micro-services or unified single-host binaries sharing common storage and configuration conventions.
+Flamebaze is structured as modular, independent micro-services or unified single-host binaries sharing common storage and configuration conventions.
 
 ```
                       +-----------------------------+
@@ -19,7 +19,7 @@ Flamebase is structured as modular, independent micro-services or unified single
                |                     |                     |
                v                     v                     v
       +--------------------+ +--------------------+ +--------------------+
-      |  flamebase-auth    | | flamebase-firestore| | flamebase-storage  |
+      |  flamebaze-auth    | |flamebaze-flamestore| | flamebaze-storage  |
       |   (Port 9099)      | |    (Port 8080)     | |    (Port 9199)     |
       +--------+-----------+ +--------+-----------+ +--------+-----------+
                |                      |                      |
@@ -30,7 +30,7 @@ Flamebase is structured as modular, independent micro-services or unified single
                |                                             |
                v                                             v
       +--------------------+                        +--------------------+
-      |flamebase-functions |                        | flamebase-console  |
+      |flamebaze-functions |                        | flamebaze-console  |
       |   (Port 5001)      |                        |    (Port 4000)     |
       +--------+-----------+                        +--------+-----------+
                |                                             |
@@ -47,17 +47,17 @@ Flamebase is structured as modular, independent micro-services or unified single
 
 | Service | Binary Name | Default Port | Environment Override | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| **Auth** | `flamebase-auth` | `9099` | `FLAMEBASE_AUTH_PORT` | Firebase Auth compatible endpoints |
-| **Firestore** | `flamebase-firestore` | `8080` | `FLAMEBASE_FIRESTORE_PORT` | Document database and listener gateway |
-| **Storage** | `flamebase-storage` | `9199` | `FLAMEBASE_STORAGE_PORT` | File upload, metadata, and bucket storage |
-| **Functions**| `flamebase-functions` | `5001` | `FLAMEBASE_FUNCTIONS_PORT`| HTTP functions dispatcher and runner gateway|
-| **Console** | `flamebase-console` | `4000` | `FLAMEBASE_CONSOLE_PORT` | Admin API, authentication, and embedded Web UI |
+| **Auth** | `flamebaze-auth` | `9099` | `FLAMEBAZE_AUTH_PORT` | Firebase Auth compatible endpoints |
+| **Firestore** | `flamebaze-flamestore` | `8080` | `FLAMEBAZE_FLAMESTORE_PORT` | Document database and listener gateway |
+| **Storage** | `flamebaze-storage` | `9199` | `FLAMEBAZE_STORAGE_PORT` | File upload, metadata, and bucket storage |
+| **Functions**| `flamebaze-functions` | `5001` | `FLAMEBAZE_FUNCTIONS_PORT`| HTTP functions dispatcher and runner gateway|
+| **Console** | `flamebaze-console` | `4000` | `FLAMEBAZE_CONSOLE_PORT` | Admin API, authentication, and embedded Web UI |
 
 ---
 
 ## Status & Feature Matrix
 
-| Feature / Capability | flamebase-auth | flamebase-firestore | flamebase-storage | flamebase-functions | flamebase-console |
+| Feature / Capability | flamebaze-auth | flamebaze-flamestore | flamebaze-storage | flamebaze-functions | flamebaze-console |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Crate & Run Lifecycle | [x] | [x] | [x] | [x] | [x] |
 | Graceful Shutdown & Healthz | [x] | [x] | [x] | [x] | [x] |
@@ -78,13 +78,13 @@ Flamebase is structured as modular, independent micro-services or unified single
 Run the POSIX installer script directly on any supported Linux VPS (x86_64 or aarch64):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/flamebase/installer/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh | sh
 ```
 
 To run non-interactively with specific services:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/flamebase/installer/main/install.sh | sh -s -- \
+curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh | sh -s -- \
   --mode docker \
   --services auth,firestore,storage,functions \
   --yes
@@ -103,56 +103,56 @@ curl -fsSL https://raw.githubusercontent.com/flamebase/installer/main/install.sh
    ```
 3. Initialize the admin user:
    ```bash
-   docker compose exec console flamebase-console admin create admin
+   docker compose exec console flamebaze-console admin create admin
    ```
 4. Access the web console at `http://localhost:4000/_console/`.
 
 ### Uninstall
 
-To stop services and remove Flamebase binaries while preserving configuration and data:
+To stop services and remove Flamebaze binaries while preserving configuration and data:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/flamebase-org/installer/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh | sh -s -- --uninstall
 ```
 
 Or, if installed in binary mode:
 
 ```bash
-flamebase-uninstall
+flamebaze-uninstall
 ```
 
-To also remove all config (`/etc/flamebase`), data (`/var/lib/flamebase` or Docker volumes), and the `flamebase` system user:
+To also remove all config (`/etc/flamebaze`), data (`/var/lib/flamebaze` or Docker volumes), and the `flamebaze` system user:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/flamebase-org/installer/main/install.sh | sh -s -- --uninstall --purge
+curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh | sh -s -- --uninstall --purge
 ```
 
 ---
 
 ## Admin Account Initialization
 
-Flamebase ships with **zero default passwords**. Before accessing the console, create your primary administrator account via the CLI:
+Flamebaze ships with **zero default passwords**. Before accessing the console, create your primary administrator account via the CLI:
 
 ```bash
-flamebase-console admin create myadmin
+flamebaze-console admin create myadmin
 ```
 You will be prompted to enter and confirm a password (minimum 10 characters).
 
 To list all current administrators:
 ```bash
-flamebase-console admin list
+flamebaze-console admin list
 ```
 
 To reset an admin password (invalidates all active sessions):
 ```bash
-flamebase-console admin reset-password myadmin
+flamebaze-console admin reset-password myadmin
 ```
 
 ---
 
 ## Using with `firebase-js-sdk`
 
-Connect to your self-hosted Flamebase instance using the official `firebase` client SDK emulator hooks:
+Connect to your self-hosted Flamebaze instance using the official `firebase` client SDK emulator hooks:
 
 ```javascript
 import { initializeApp } from "firebase/app";
@@ -201,18 +201,18 @@ cd ui && npm install && npm run build && cd ..
 
 ### Build & run services
 
-> **Note:** Binary package names have a `-bin` suffix (e.g., `flamebase-console-bin`) because the library crates already use the unsuffixed names. The compiled binary itself is still `flamebase-console`.
+> **Note:** Binary package names have a `-bin` suffix (e.g., `flamebaze-console-bin`) because the library crates already use the unsuffixed names. The compiled binary itself is still `flamebaze-console`.
 
 ```bash
 # Build everything
 cargo build --workspace
 
 # Run a service in dev mode
-cargo run -p flamebase-console-bin       # Console  → port 4000
-cargo run -p flamebase-auth-bin          # Auth     → port 9099
-cargo run -p flamebase-flamestore-bin    # Firestore→ port 8080
-cargo run -p flamebase-storage-bin       # Storage  → port 9199
-cargo run -p flamebase-functions-bin     # Functions→ port 5001
+cargo run -p flamebaze-console-bin       # Console  → port 4000
+cargo run -p flamebaze-auth-bin          # Auth     → port 9099
+cargo run -p flamebaze-flamestore-bin    # Firestore→ port 8080
+cargo run -p flamebaze-storage-bin       # Storage  → port 9199
+cargo run -p flamebaze-functions-bin     # Functions→ port 5001
 ```
 
 ### CLI commands in dev mode
@@ -220,9 +220,9 @@ cargo run -p flamebase-functions-bin     # Functions→ port 5001
 Pass subcommands after `--`:
 
 ```bash
-cargo run -p flamebase-console-bin -- admin create myadmin
-cargo run -p flamebase-console-bin -- admin list
-cargo run -p flamebase-console-bin -- admin reset-password myadmin
+cargo run -p flamebaze-console-bin -- admin create myadmin
+cargo run -p flamebaze-console-bin -- admin list
+cargo run -p flamebaze-console-bin -- admin reset-password myadmin
 ```
 ## Development (Makefile)
 

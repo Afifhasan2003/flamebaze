@@ -12,14 +12,14 @@
 CARGO        := cargo
 NPM          := npm
 UI_DIR       := ui
-UI_DIST      := $(UI_DIR)/dist/flamebase-ui/browser
+UI_DIST      := $(UI_DIR)/dist/flamebaze-ui/browser
 DOCKER_COMP  := docker compose -f docker/docker-compose.yml
 PROFILES     := --profile auth --profile flamestore --profile storage --profile functions
 
 # ── Help ───────────────────────────────────────────────────────────
 help: ## Show all available commands
 	@echo ""
-	@echo "  Flamebase Development Makefile"
+	@echo "  Flamebaze Development Makefile"
 	@echo "  =============================="
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -52,29 +52,29 @@ build-release: ui-build ## Build UI + Rust workspace in release mode
 
 # ── Run Services ───────────────────────────────────────────────────
 run-console: _require-ui ## Run console service (:4000)
-	$(CARGO) run -p flamebase-console-bin
+	$(CARGO) run -p flamebaze-console-bin
 
 run-auth: ## Run auth service (:9099)
-	$(CARGO) run -p flamebase-auth-bin
+	$(CARGO) run -p flamebaze-auth-bin
 
 run-flamestore: ## Run flamestore service (:8080)
-	$(CARGO) run -p flamebase-flamestore-bin
+	$(CARGO) run -p flamebaze-flamestore-bin
 
 run-storage: ## Run storage service (:9199)
-	$(CARGO) run -p flamebase-storage-bin
+	$(CARGO) run -p flamebaze-storage-bin
 
 run-functions: ## Run functions gateway (:5001)
-	$(CARGO) run -p flamebase-functions-bin
+	$(CARGO) run -p flamebaze-functions-bin
 
 run-all: _require-ui ## Run ALL services concurrently (Ctrl+C stops all)
-	@echo "Starting all Flamebase services..."
+	@echo "Starting all Flamebaze services..."
 	@echo ""
 	@trap 'kill 0' EXIT; \
-	$(CARGO) run -p flamebase-auth-bin & \
-	$(CARGO) run -p flamebase-flamestore-bin & \
-	$(CARGO) run -p flamebase-storage-bin & \
-	$(CARGO) run -p flamebase-functions-bin & \
-	$(CARGO) run -p flamebase-console-bin & \
+	$(CARGO) run -p flamebaze-auth-bin & \
+	$(CARGO) run -p flamebaze-flamestore-bin & \
+	$(CARGO) run -p flamebaze-storage-bin & \
+	$(CARGO) run -p flamebaze-functions-bin & \
+	$(CARGO) run -p flamebaze-console-bin & \
 	wait
 
 # ── Admin CLI ──────────────────────────────────────────────────────
@@ -83,17 +83,17 @@ admin-create: _require-ui ## Create admin user (USER=<username>)
 		echo "Usage: make admin-create USER=<username>"; \
 		exit 1; \
 	fi
-	$(CARGO) run -p flamebase-console-bin -- admin create $(USER)
+	$(CARGO) run -p flamebaze-console-bin -- admin create $(USER)
 
 admin-list: _require-ui ## List all admin users
-	$(CARGO) run -p flamebase-console-bin -- admin list
+	$(CARGO) run -p flamebaze-console-bin -- admin list
 
 admin-reset: _require-ui ## Reset admin password (USER=<username>)
 	@if [ -z "$(USER)" ] || [ "$(USER)" = "$$(whoami)" ]; then \
 		echo "Usage: make admin-reset USER=<username>"; \
 		exit 1; \
 	fi
-	$(CARGO) run -p flamebase-console-bin -- admin reset-password $(USER)
+	$(CARGO) run -p flamebaze-console-bin -- admin reset-password $(USER)
 
 # ── Code Quality ───────────────────────────────────────────────────
 fmt: ## Format all Rust code

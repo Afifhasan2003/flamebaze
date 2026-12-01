@@ -1,6 +1,6 @@
 # Release Process
 
-Flamebase publishes multi-architecture static Linux binaries and multi-arch Docker container images on each git tag matching `v*`.
+Flamebaze publishes multi-architecture static Linux binaries and multi-arch Docker container images on each git tag matching `v*`.
 
 ---
 
@@ -16,10 +16,10 @@ Flamebase publishes multi-architecture static Linux binaries and multi-arch Dock
 
 ## Release Artifacts
 GitHub Actions automatically builds:
-- `flamebase-auth-x86_64-linux.tar.gz` & `flamebase-auth-aarch64-linux.tar.gz`
-- `flamebase-firestore-x86_64-linux.tar.gz` & `flamebase-firestore-aarch64-linux.tar.gz`
-- `flamebase-storage-x86_64-linux.tar.gz` & `flamebase-storage-aarch64-linux.tar.gz`
-- `flamebase-functions-x86_64-linux.tar.gz` & `flamebase-functions-aarch64-linux.tar.gz`
-- `flamebase-console-x86_64-linux.tar.gz` & `flamebase-console-aarch64-linux.tar.gz`
+- `flamebaze-auth-x86_64-linux.tar.gz` & `flamebaze-auth-aarch64-linux.tar.gz`
+- `flamebaze-flamestore-x86_64-linux.tar.gz` & `flamebaze-flamestore-aarch64-linux.tar.gz`
+- `flamebaze-storage-x86_64-linux.tar.gz` & `flamebaze-storage-aarch64-linux.tar.gz`
+- `flamebaze-functions-x86_64-linux.tar.gz` & `flamebaze-functions-aarch64-linux.tar.gz`
+- `flamebaze-console-x86_64-linux.tar.gz` & `flamebaze-console-aarch64-linux.tar.gz`
 - `SHA256SUMS` checksum verification file
-- Docker images pushed to `ghcr.io/flamebase/flamebase-<service>:<tag>`
+- Docker images pushed to `ghcr.io/flamebaze/flamebaze-<service>:<tag>`

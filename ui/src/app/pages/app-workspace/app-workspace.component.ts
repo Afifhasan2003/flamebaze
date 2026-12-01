@@ -17,7 +17,7 @@ interface AppSecrets {
   projectId: string;
   storageBucket: string;
   appId: string;
-  flamebase: {
+  flamebaze: {
     appName: string;
     consoleUrl: string;
     authUrl: string;
@@ -40,7 +40,7 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
         <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
           <a routerLink="/" class="flex items-center gap-2 text-slate-200 hover:text-white font-semibold text-sm">
             <span class="text-xl">🔥</span>
-            <span>Flamebase</span>
+            <span>Flamebaze</span>
           </a>
           <a routerLink="/" class="text-xs text-slate-400 hover:text-sky-400">All Apps</a>
         </div>
@@ -125,7 +125,7 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
                     <div>
                       <h2 class="text-xl font-semibold text-slate-50">{{ currentApp.name }}</h2>
                       <p class="text-sm text-slate-400 mt-1">
-                        Connect your web or Node app using the Flamebase SDK or Firebase JS SDK.
+                        Connect your web or Node app using the Flamebaze SDK or Firebase JS SDK.
                       </p>
                     </div>
                     <button
@@ -150,8 +150,8 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
                             Firebase JS SDK
                           </button>
                           <button
-                            (click)="sdkTab.set('flamebase')"
-                            [class]="sdkTab() === 'flamebase' ? 'bg-slate-700 text-white px-3 py-1 rounded text-xs font-medium' : 'text-slate-400 hover:text-slate-200 px-3 py-1 rounded text-xs'"
+                            (click)="sdkTab.set('flamebaze')"
+                            [class]="sdkTab() === 'flamebaze' ? 'bg-slate-700 text-white px-3 py-1 rounded text-xs font-medium' : 'text-slate-400 hover:text-slate-200 px-3 py-1 rounded text-xs'"
                           >
                             Secrets JSON
                           </button>
@@ -243,7 +243,7 @@ export class AppWorkspaceComponent implements OnInit {
   loading = signal(true);
   error = signal('');
   section = signal<SectionKey>('overview');
-  sdkTab = signal<'firebase' | 'flamebase'>('firebase');
+  sdkTab = signal<'firebase' | 'flamebaze'>('firebase');
 
   ngOnInit() {
     this.route.paramMap.subscribe((params) => {
@@ -306,7 +306,7 @@ export class AppWorkspaceComponent implements OnInit {
   }
 
   sdkSnippet(sec: AppSecrets): string {
-    if (this.sdkTab() === 'flamebase') {
+    if (this.sdkTab() === 'flamebaze') {
       return JSON.stringify(sec, null, 2);
     }
     const firebaseConfig = {
@@ -323,7 +323,7 @@ const firebaseConfig = ${JSON.stringify(firebaseConfig, null, 2)};
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-connectAuthEmulator(auth, '${sec.flamebase.authUrl}');`;
+connectAuthEmulator(auth, '${sec.flamebaze.authUrl}');`;
   }
 
   downloadSecrets() {

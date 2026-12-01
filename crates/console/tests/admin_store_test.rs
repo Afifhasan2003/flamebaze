@@ -1,4 +1,4 @@
-use flamebase_console::admin_store::AdminStore;
+use flamebaze_console::admin_store::AdminStore;
 use tempfile::tempdir;
 
 #[test]

@@ -19,7 +19,7 @@ jobs:
           components: rustfmt, clippy
 
       - name: Create UI dist placeholder
-        run: mkdir -p ui/dist/flamebase-ui/browser
+        run: mkdir -p ui/dist/flamebaze-ui/browser
 
       - name: Check Formatting
         run: cargo fmt --all -- --check
@@ -37,7 +37,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Create UI dist placeholder
-        run: mkdir -p ui/dist/flamebase-ui/browser
+        run: mkdir -p ui/dist/flamebaze-ui/browser
 
       - name: Run Tests
         run: cargo test --workspace

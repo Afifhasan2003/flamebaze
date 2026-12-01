@@ -13,5 +13,5 @@
 
 **Please do not report security issues via public GitHub Issues.**
 
-If you discover a security vulnerability within Flamebase, please send an email to:
-**security@flamebase.org**
+If you discover a security vulnerability within Flamebaze, please send an email to:
+**security@flamebaze.org**

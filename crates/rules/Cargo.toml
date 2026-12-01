@@ -1,10 +1,10 @@
 [package]
-name = "flamebase-rules"
+name = "flamebaze-rules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
 [dependencies]
-flamebase-common.workspace = true
+flamebaze-common.workspace = true
 thiserror.workspace = true

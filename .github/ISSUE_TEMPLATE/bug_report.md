@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Create a report to help us improve Flamebase
+about: Create a report to help us improve Flamebaze
 title: '[BUG] '
 labels: bug
 assignees: ''
@@ -10,11 +10,11 @@ assignees: ''
 A clear and concise description of what the bug is.
 
 **Service(s) Affected**
-- [ ] flamebase-auth
-- [ ] flamebase-flamestore
-- [ ] flamebase-storage
-- [ ] flamebase-functions
-- [ ] flamebase-console
+- [ ] flamebaze-auth
+- [ ] flamebaze-flamestore
+- [ ] flamebaze-storage
+- [ ] flamebaze-functions
+- [ ] flamebaze-console
 - [ ] installer
 
 **To Reproduce**
