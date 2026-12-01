@@ -1,10 +1,11 @@
 .PHONY: help setup build build-rust build-release \
        ui-install ui-build ui-dev \
-       run-console run-auth run-flamestore run-storage run-functions run-all \
+       run-console run-auth run-flamestore run-storage run-functions run-all dev \
        admin-create admin-list admin-reset \
        fmt lint test check \
        docker-up docker-down docker-build docker-logs \
-       clean clean-data
+       clean clean-data \
+       _ensure-ui-deps _require-ui
 
 .DEFAULT_GOAL := help
 
@@ -15,6 +16,16 @@ UI_DIR       := ui
 UI_DIST      := $(UI_DIR)/dist/flamebaze-ui/browser
 DOCKER_COMP  := docker compose -f docker/docker-compose.yml
 PROFILES     := --profile auth --profile flamestore --profile storage --profile functions
+BACKEND_BINS := flamebaze-auth-bin flamebaze-flamestore-bin flamebaze-storage-bin flamebaze-functions-bin flamebaze-console-bin
+
+define PRINT_PORTS
+	@echo "  Services & Ports:"
+	@echo "    • Console     http://localhost:4000/_console/  (:4000)"
+	@echo "    • Auth        http://localhost:9099            (:9099)"
+	@echo "    • Flamestore  http://localhost:8080            (:8080)"
+	@echo "    • Storage     http://localhost:9199            (:9199)"
+	@echo "    • Functions   http://localhost:5001            (:5001)"
+endef
 
 # ── Help ───────────────────────────────────────────────────────────
 help: ## Show all available commands
@@ -31,14 +42,16 @@ setup: ui-install ui-build ## First-time setup (install deps + build UI)
 	@echo ""
 	@echo "  ✓ Setup complete. Run 'make build' to compile the Rust workspace."
 	@echo ""
+	$(PRINT_PORTS)
+	@echo ""
 
 ui-install: ## Install UI npm dependencies
 	cd $(UI_DIR) && $(NPM) install
 
-ui-build: ## Build Angular SPA (required before Rust compilation)
+ui-build: _ensure-ui-deps ## Build Angular SPA (required before Rust compilation)
 	cd $(UI_DIR) && $(NPM) run build
 
-ui-dev: ## Start Angular dev server on :4200 (proxies to :4000)
+ui-dev: _ensure-ui-deps ## Start Angular dev server on :4200 (proxies to :4000)
 	cd $(UI_DIR) && $(NPM) run start
 
 # ── Build ──────────────────────────────────────────────────────────
@@ -69,12 +82,21 @@ run-functions: ## Run functions gateway (:5001)
 run-all: _require-ui ## Run ALL services concurrently (Ctrl+C stops all)
 	@echo "Starting all Flamebaze services..."
 	@echo ""
+	$(PRINT_PORTS)
+	@echo ""
 	@trap 'kill 0' EXIT; \
-	$(CARGO) run -p flamebaze-auth-bin & \
-	$(CARGO) run -p flamebaze-flamestore-bin & \
-	$(CARGO) run -p flamebaze-storage-bin & \
-	$(CARGO) run -p flamebaze-functions-bin & \
-	$(CARGO) run -p flamebaze-console-bin & \
+	for bin in $(BACKEND_BINS); do $(CARGO) run -p $$bin & done; \
+	wait
+
+dev: _require-ui _ensure-ui-deps ## Run ALL services + UI dev server concurrently (Ctrl+C stops all)
+	@echo "Starting all Flamebaze services + UI dev server..."
+	@echo ""
+	$(PRINT_PORTS)
+	@echo "    • UI Dev      http://localhost:4200            (:4200)"
+	@echo ""
+	@trap 'kill 0' EXIT; \
+	for bin in $(BACKEND_BINS); do $(CARGO) run -p $$bin & done; \
+	(cd $(UI_DIR) && $(NPM) run start) & \
 	wait
 
 # ── Admin CLI ──────────────────────────────────────────────────────
@@ -135,6 +157,14 @@ clean-data: ## Remove local data directory (SQLite DBs, uploads)
 	@echo "  ✓ Local data directory removed."
 
 # ── Internal Guards ────────────────────────────────────────────────
+_ensure-ui-deps:
+	@if [ ! -d "$(UI_DIR)/node_modules" ]; then \
+		echo ""; \
+		echo "  → UI dependencies not found at $(UI_DIR)/node_modules, installing..."; \
+		echo ""; \
+		$(MAKE) ui-install; \
+	fi
+
 _require-ui:
 	@if [ ! -d "$(UI_DIST)" ]; then \
 		echo ""; \
