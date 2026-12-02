@@ -6,6 +6,7 @@ import {
   LucideAngularModule,
   Flame, Home, ShieldCheck, Database, HardDrive, Zap, Settings, Download,
 } from 'lucide-angular';
+import { AuthPanelComponent } from './auth-panel.component';
 
 interface AppRecord {
   id: string;
@@ -36,7 +37,7 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [CommonModule, RouterLink, LucideAngularModule],
+  imports: [CommonModule, RouterLink, LucideAngularModule, AuthPanelComponent],
   template: `
     <div class="flex min-h-screen w-full bg-slate-900 text-slate-50">
       <!-- Firebase-like Left Sidebar -->
@@ -199,6 +200,12 @@ type SectionKey = 'overview' | 'auth' | 'flamestore' | 'storage' | 'functions' |
                     </button>
                   </div>
                 </div>
+              }
+              @case ('auth') {
+                <app-auth-panel
+                  [projectId]="currentApp.project_id"
+                  [authUrl]="secrets()?.flamebaze?.authUrl || ''"
+                />
               }
               @case ('settings') {
                 <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 space-y-4">

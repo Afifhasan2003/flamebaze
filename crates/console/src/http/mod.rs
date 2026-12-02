@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod auth_admin;
 pub mod config;
 pub mod login;
 pub mod ratelimit;
@@ -10,7 +11,7 @@ use axum::{
     body::Body,
     http::{header, HeaderMap, StatusCode, Uri},
     response::Response,
-    routing::{get, post},
+    routing::{get, patch, post},
     Router,
 };
 use ratelimit::RateLimiter;
@@ -33,6 +34,22 @@ pub fn create_router(state: AppState) -> Router {
         .route("/_admin/apps", get(apps::list_apps).post(apps::create_app))
         .route("/_admin/apps/:id", get(apps::get_app))
         .route("/_admin/apps/:id/secrets", get(apps::get_app_secrets))
+        .route(
+            "/_admin/apps/:id/auth/providers",
+            get(auth_admin::get_providers).put(auth_admin::update_providers),
+        )
+        .route(
+            "/_admin/apps/:id/auth/users",
+            get(auth_admin::list_users).post(auth_admin::create_user),
+        )
+        .route(
+            "/_admin/apps/:id/auth/users/:uid",
+            patch(auth_admin::update_user).delete(auth_admin::delete_user),
+        )
+        .route(
+            "/_admin/apps/:id/auth/users/:uid/reset-password",
+            post(auth_admin::reset_user_password),
+        )
         .fallback(static_or_spa_handler)
         .with_state(state)
 }

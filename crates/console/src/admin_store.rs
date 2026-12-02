@@ -3,8 +3,8 @@ use argon2::{
     Argon2,
 };
 use rand::RngCore;
-use rusqlite::{params, Connection};
-use serde::Serialize;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,61 @@ pub struct AppRecord {
     pub project_id: String,
     pub api_key: String,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthProvidersConfig {
+    pub email_password_enabled: bool,
+    pub email_enumeration_protection: bool,
+    pub google_enabled: bool,
+    pub google_client_id: String,
+    pub google_client_secret: String,
+    pub phone_password_enabled: bool,
+    pub phone_otp_enabled: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateAuthProvidersInput {
+    pub email_password_enabled: bool,
+    pub email_enumeration_protection: bool,
+    pub google_enabled: bool,
+    #[serde(default)]
+    pub google_client_id: String,
+    #[serde(default)]
+    pub google_client_secret: String,
+    pub phone_password_enabled: bool,
+    pub phone_otp_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppUserRecord {
+    pub uid: String,
+    pub app_id: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub display_name: Option<String>,
+    pub providers: Vec<String>,
+    pub disabled: bool,
+    pub created_at: String,
+    pub last_sign_in_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateAppUserInput {
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub password: Option<String>,
+    pub display_name: Option<String>,
+    pub provider: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PaginatedAppUsers {
+    pub users: Vec<AppUserRecord>,
+    pub total: usize,
+    pub page: usize,
+    pub page_size: usize,
 }
 
 #[derive(Clone)]
@@ -130,6 +185,47 @@ impl AdminStore {
 
                 INSERT INTO schema_version (version, applied_at)
                 VALUES (2, datetime('now'));",
+            )?;
+        }
+
+        if version < 3 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS app_auth_providers (
+                    app_id TEXT PRIMARY KEY,
+                    email_password_enabled INTEGER NOT NULL DEFAULT 0,
+                    email_enumeration_protection INTEGER NOT NULL DEFAULT 1,
+                    google_enabled INTEGER NOT NULL DEFAULT 0,
+                    google_client_id TEXT NOT NULL DEFAULT '',
+                    google_client_secret TEXT NOT NULL DEFAULT '',
+                    phone_password_enabled INTEGER NOT NULL DEFAULT 0,
+                    phone_otp_enabled INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(app_id) REFERENCES apps(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS app_users (
+                    uid TEXT PRIMARY KEY,
+                    app_id TEXT NOT NULL,
+                    email TEXT,
+                    phone TEXT,
+                    password_hash TEXT,
+                    display_name TEXT,
+                    providers TEXT NOT NULL DEFAULT '[]',
+                    disabled INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    last_sign_in_at TEXT,
+                    FOREIGN KEY(app_id) REFERENCES apps(id) ON DELETE CASCADE
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_app_users_app_email
+                    ON app_users(app_id, email) WHERE email IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_app_users_app_phone
+                    ON app_users(app_id, phone) WHERE phone IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS idx_app_users_app_created
+                    ON app_users(app_id, created_at DESC);
+
+                INSERT INTO schema_version (version, applied_at)
+                VALUES (3, datetime('now'));",
             )?;
         }
 
@@ -459,6 +555,316 @@ impl AdminStore {
             Ok(None)
         }
     }
+
+    pub fn get_auth_providers(&self, app_id: &str) -> anyhow::Result<AuthProvidersConfig> {
+        let conn = self.get_conn()?;
+        let row = conn
+            .query_row(
+                "SELECT email_password_enabled, email_enumeration_protection, google_enabled,
+                        google_client_id, google_client_secret, phone_password_enabled,
+                        phone_otp_enabled, updated_at
+                 FROM app_auth_providers WHERE app_id = ?1",
+                params![app_id],
+                |row| {
+                    Ok(AuthProvidersConfig {
+                        email_password_enabled: row.get::<_, i64>(0)? != 0,
+                        email_enumeration_protection: row.get::<_, i64>(1)? != 0,
+                        google_enabled: row.get::<_, i64>(2)? != 0,
+                        google_client_id: row.get(3)?,
+                        google_client_secret: row.get(4)?,
+                        phone_password_enabled: row.get::<_, i64>(5)? != 0,
+                        phone_otp_enabled: row.get::<_, i64>(6)? != 0,
+                        updated_at: row.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+
+        Ok(row.unwrap_or_else(|| AuthProvidersConfig {
+            email_password_enabled: false,
+            email_enumeration_protection: true,
+            google_enabled: false,
+            google_client_id: String::new(),
+            google_client_secret: String::new(),
+            phone_password_enabled: false,
+            phone_otp_enabled: false,
+            updated_at: chrono_now(),
+        }))
+    }
+
+    pub fn upsert_auth_providers(
+        &self,
+        app_id: &str,
+        input: &UpdateAuthProvidersInput,
+    ) -> anyhow::Result<AuthProvidersConfig> {
+        let updated_at = chrono_now();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO app_auth_providers (
+                app_id, email_password_enabled, email_enumeration_protection,
+                google_enabled, google_client_id, google_client_secret,
+                phone_password_enabled, phone_otp_enabled, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(app_id) DO UPDATE SET
+                email_password_enabled = excluded.email_password_enabled,
+                email_enumeration_protection = excluded.email_enumeration_protection,
+                google_enabled = excluded.google_enabled,
+                google_client_id = excluded.google_client_id,
+                google_client_secret = excluded.google_client_secret,
+                phone_password_enabled = excluded.phone_password_enabled,
+                phone_otp_enabled = excluded.phone_otp_enabled,
+                updated_at = excluded.updated_at",
+            params![
+                app_id,
+                input.email_password_enabled as i64,
+                input.email_enumeration_protection as i64,
+                input.google_enabled as i64,
+                input.google_client_id.trim(),
+                input.google_client_secret.trim(),
+                input.phone_password_enabled as i64,
+                input.phone_otp_enabled as i64,
+                updated_at,
+            ],
+        )?;
+
+        Ok(AuthProvidersConfig {
+            email_password_enabled: input.email_password_enabled,
+            email_enumeration_protection: input.email_enumeration_protection,
+            google_enabled: input.google_enabled,
+            google_client_id: input.google_client_id.trim().to_string(),
+            google_client_secret: input.google_client_secret.trim().to_string(),
+            phone_password_enabled: input.phone_password_enabled,
+            phone_otp_enabled: input.phone_otp_enabled,
+            updated_at,
+        })
+    }
+
+    pub fn list_app_users(
+        &self,
+        app_id: &str,
+        search: Option<&str>,
+        page: usize,
+        page_size: usize,
+    ) -> anyhow::Result<PaginatedAppUsers> {
+        let page = page.max(1);
+        let page_size = page_size.clamp(1, 100);
+        let offset = (page - 1) * page_size;
+        let query = search.map(str::trim).filter(|s| !s.is_empty());
+
+        let conn = self.get_conn()?;
+        let (total, users) = if let Some(q) = query {
+            let pattern = format!("%{}%", q);
+            let total: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM app_users
+                 WHERE app_id = ?1
+                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)",
+                params![app_id, pattern],
+                |row| row.get(0),
+            )?;
+
+            let mut stmt = conn.prepare(
+                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at
+                 FROM app_users
+                 WHERE app_id = ?1
+                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)
+                 ORDER BY created_at DESC
+                 LIMIT ?3 OFFSET ?4",
+            )?;
+            let rows = stmt.query_map(
+                params![app_id, pattern, page_size as i64, offset as i64],
+                map_app_user_row,
+            )?;
+            let mut list = Vec::new();
+            for row in rows {
+                list.push(row?);
+            }
+            (total as usize, list)
+        } else {
+            let total: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM app_users WHERE app_id = ?1",
+                params![app_id],
+                |row| row.get(0),
+            )?;
+
+            let mut stmt = conn.prepare(
+                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at
+                 FROM app_users
+                 WHERE app_id = ?1
+                 ORDER BY created_at DESC
+                 LIMIT ?2 OFFSET ?3",
+            )?;
+            let rows = stmt.query_map(
+                params![app_id, page_size as i64, offset as i64],
+                map_app_user_row,
+            )?;
+            let mut list = Vec::new();
+            for row in rows {
+                list.push(row?);
+            }
+            (total as usize, list)
+        };
+
+        Ok(PaginatedAppUsers {
+            users,
+            total,
+            page,
+            page_size,
+        })
+    }
+
+    pub fn create_app_user(
+        &self,
+        app_id: &str,
+        input: CreateAppUserInput,
+    ) -> anyhow::Result<AppUserRecord> {
+        let email = input
+            .email
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
+        let phone = input
+            .phone
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let display_name = input
+            .display_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        if email.is_none() && phone.is_none() {
+            anyhow::bail!("Either email or phone number is required");
+        }
+
+        let password_hash = match input.password.as_deref().map(str::trim) {
+            Some(pw) if !pw.is_empty() => {
+                if pw.len() < 6 {
+                    anyhow::bail!("Password must be at least 6 characters");
+                }
+                Some(Self::hash_password(pw)?)
+            }
+            _ => None,
+        };
+
+        let mut providers = Vec::new();
+        if let Some(p) = input
+            .provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            providers.push(p.to_string());
+        } else {
+            if email.is_some() {
+                providers.push("password".to_string());
+            }
+            if phone.is_some() {
+                providers.push("phone".to_string());
+            }
+        }
+
+        let mut rand_bytes = [0u8; 14];
+        OsRng.fill_bytes(&mut rand_bytes);
+        let uid = hex::encode(rand_bytes);
+        let created_at = chrono_now();
+        let providers_json = serde_json::to_string(&providers)?;
+
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO app_users (uid, app_id, email, phone, password_hash, display_name, providers, disabled, created_at, last_sign_in_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, NULL)",
+            params![
+                uid,
+                app_id,
+                email,
+                phone,
+                password_hash,
+                display_name,
+                providers_json,
+                created_at,
+            ],
+        )?;
+
+        Ok(AppUserRecord {
+            uid,
+            app_id: app_id.to_string(),
+            email,
+            phone,
+            display_name,
+            providers,
+            disabled: false,
+            created_at,
+            last_sign_in_at: None,
+        })
+    }
+
+    pub fn set_app_user_disabled(
+        &self,
+        app_id: &str,
+        uid: &str,
+        disabled: bool,
+    ) -> anyhow::Result<Option<AppUserRecord>> {
+        let conn = self.get_conn()?;
+        let updated = conn.execute(
+            "UPDATE app_users SET disabled = ?1 WHERE app_id = ?2 AND uid = ?3",
+            params![disabled as i64, app_id, uid],
+        )?;
+        if updated == 0 {
+            return Ok(None);
+        }
+
+        let user = conn
+            .query_row(
+                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at
+                 FROM app_users WHERE app_id = ?1 AND uid = ?2",
+                params![app_id, uid],
+                map_app_user_row,
+            )
+            .optional()?;
+        Ok(user)
+    }
+
+    pub fn reset_app_user_password(
+        &self,
+        app_id: &str,
+        uid: &str,
+        new_password: &str,
+    ) -> anyhow::Result<bool> {
+        let pw = new_password.trim();
+        if pw.len() < 6 {
+            anyhow::bail!("Password must be at least 6 characters");
+        }
+        let hash = Self::hash_password(pw)?;
+        let conn = self.get_conn()?;
+        let updated = conn.execute(
+            "UPDATE app_users SET password_hash = ?1 WHERE app_id = ?2 AND uid = ?3",
+            params![hash, app_id, uid],
+        )?;
+        Ok(updated > 0)
+    }
+
+    pub fn delete_app_user(&self, app_id: &str, uid: &str) -> anyhow::Result<bool> {
+        let conn = self.get_conn()?;
+        let deleted = conn.execute(
+            "DELETE FROM app_users WHERE app_id = ?1 AND uid = ?2",
+            params![app_id, uid],
+        )?;
+        Ok(deleted > 0)
+    }
+}
+
+fn map_app_user_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AppUserRecord> {
+    let providers_raw: String = row.get(5)?;
+    let providers: Vec<String> = serde_json::from_str(&providers_raw).unwrap_or_default();
+    Ok(AppUserRecord {
+        uid: row.get(0)?,
+        app_id: row.get(1)?,
+        email: row.get(2)?,
+        phone: row.get(3)?,
+        display_name: row.get(4)?,
+        providers,
+        disabled: row.get::<_, i64>(6)? != 0,
+        created_at: row.get(7)?,
+        last_sign_in_at: row.get(8)?,
+    })
 }
 
 fn epoch_secs() -> u64 {
