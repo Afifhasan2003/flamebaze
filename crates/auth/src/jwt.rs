@@ -176,7 +176,7 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
 
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-fn base64url_encode(input: &[u8]) -> String {
+pub(crate) fn base64url_encode(input: &[u8]) -> String {
     let mut out = String::with_capacity((input.len() * 4).div_ceil(3));
     let mut i = 0;
     while i < input.len() {
@@ -217,7 +217,7 @@ fn decode_val(c: u8) -> Result<u8, ()> {
     }
 }
 
-fn base64url_decode(input: &str) -> Result<Vec<u8>, ()> {
+pub(crate) fn base64url_decode(input: &str) -> Result<Vec<u8>, ()> {
     let bytes = input.as_bytes();
     if bytes.len() % 4 == 1 {
         return Err(());

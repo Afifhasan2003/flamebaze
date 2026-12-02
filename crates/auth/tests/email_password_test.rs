@@ -2,7 +2,9 @@ use axum::{
     body::{to_bytes, Body},
     http::{header, Request, StatusCode},
 };
-use flamebaze_auth::{create_router, store::AuthStore, AuthConfig, AuthState, JwtManager};
+use flamebaze_auth::{
+    create_router, store::AuthStore, AuthConfig, AuthState, GoogleJwksCache, JwtManager,
+};
 use tempfile::tempdir;
 use tower::ServiceExt;
 
@@ -20,6 +22,7 @@ async fn setup_app() -> (axum::Router, AuthStore, tempfile::TempDir) {
         config: AuthConfig::default(),
         store: store.clone(),
         jwt,
+        google_jwks: GoogleJwksCache::new(),
     };
 
     (create_router(state), store, dir)

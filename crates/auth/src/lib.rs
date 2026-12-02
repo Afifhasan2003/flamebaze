@@ -1,10 +1,12 @@
 pub mod config;
 pub mod error;
+pub mod google_oauth;
 pub mod handlers;
 pub mod jwt;
 pub mod store;
 
 pub use config::AuthConfig;
+pub use google_oauth::GoogleJwksCache;
 pub use jwt::JwtManager;
 pub use store::AuthStore;
 
@@ -25,6 +27,7 @@ pub struct AuthState {
     pub config: AuthConfig,
     pub store: AuthStore,
     pub jwt: JwtManager,
+    pub google_jwks: GoogleJwksCache,
 }
 
 async fn healthz() -> (StatusCode, &'static str) {
@@ -44,6 +47,12 @@ pub fn create_router(state: AuthState) -> Router {
         .route(
             "/securetoken.googleapis.com/v1/token",
             post(handlers::exchange_token),
+        )
+        // OAuth redirect / callback helper routes
+        .route("/__/auth/handler", get(handlers::oauth_google_callback))
+        .route(
+            "/v1/oauth/google/callback",
+            get(handlers::oauth_google_callback),
         )
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -67,6 +76,7 @@ pub async fn run(
         config: cfg,
         store,
         jwt,
+        google_jwks: GoogleJwksCache::new(),
     };
 
     let app = create_router(state);

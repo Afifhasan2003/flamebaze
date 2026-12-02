@@ -112,6 +112,18 @@ impl FirebaseError {
         Self::new(StatusCode::BAD_REQUEST, "MISSING_PASSWORD", "invalid")
     }
 
+    pub fn operation_not_allowed() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "OPERATION_NOT_ALLOWED", "invalid")
+    }
+
+    pub fn invalid_idp_response(detail: impl Into<String>) -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            format!("INVALID_IDP_RESPONSE : {}", detail.into()),
+            "invalid",
+        )
+    }
+
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, message, "invalid")
     }
