@@ -1,3 +1,10 @@
+use crate::error::FirebaseError;
+use argon2::{
+    password_hash::{
+        rand_core::OsRng as ArgonOsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+    },
+    Argon2,
+};
 use rand::{rngs::OsRng, RngCore};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -39,6 +46,23 @@ pub struct RefreshTokenRecord {
     pub sign_in_provider: String,
     pub revoked: bool,
     pub expires_at: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct OobCodeRecord {
+    pub code_hash: String,
+    pub app_id: String,
+    pub uid: String,
+    pub email: String,
+    pub request_type: String,
+}
+
+#[derive(Debug, Default)]
+pub struct UserProfileUpdate {
+    pub email: Option<String>,
+    pub display_name: Option<Option<String>>,
+    pub photo_url: Option<Option<String>>,
+    pub password_hash: Option<String>,
 }
 
 #[derive(Clone)]
@@ -139,7 +163,51 @@ impl AuthStore {
             )?;
         }
 
+        if version < 2 {
+            conn.execute_batch(
+                "ALTER TABLE users ADD COLUMN password_hash TEXT;
+
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_app_email
+                    ON users(app_id, email) WHERE email IS NOT NULL;
+
+                CREATE TABLE IF NOT EXISTS oob_codes (
+                    code_hash TEXT PRIMARY KEY,
+                    app_id TEXT NOT NULL,
+                    uid TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    request_type TEXT NOT NULL,
+                    used INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_oob_codes_app_email
+                    ON oob_codes(app_id, email);
+
+                INSERT INTO schema_version (version, applied_at)
+                VALUES (2, datetime('now'));",
+            )?;
+        }
+
         Ok(())
+    }
+
+    pub fn hash_password(password: &str) -> anyhow::Result<String> {
+        let salt = SaltString::generate(&mut ArgonOsRng);
+        let argon2 = Argon2::default();
+        let hash = argon2
+            .hash_password(password.as_bytes(), &salt)
+            .map_err(|e| anyhow::anyhow!("Password hashing failed: {}", e))?;
+        Ok(hash.to_string())
+    }
+
+    pub fn verify_password(password: &str, hash: &str) -> bool {
+        let Ok(parsed) = PasswordHash::new(hash) else {
+            return false;
+        };
+        Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok()
     }
 
     pub fn get_or_create_jwt_secret(&self) -> anyhow::Result<Vec<u8>> {
@@ -430,6 +498,343 @@ impl AuthStore {
             params![app_id, uid],
         )?;
         Ok(updated)
+    }
+
+    pub fn create_email_user(
+        &self,
+        app_id: &str,
+        email: &str,
+        password_hash: &str,
+        display_name: Option<&str>,
+    ) -> Result<AuthUser, FirebaseError> {
+        let normalized = email.trim().to_lowercase();
+        if self
+            .get_user_by_email_with_password(app_id, &normalized)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?
+            .is_some()
+        {
+            return Err(FirebaseError::email_exists());
+        }
+
+        let mut rand_bytes = [0u8; 14];
+        OsRng.fill_bytes(&mut rand_bytes);
+        let uid = hex::encode(rand_bytes);
+        let now = now_secs().to_string();
+        let providers = vec!["password".to_string()];
+        let providers_json = serde_json::to_string(&providers)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        let display_name = display_name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        let conn = self
+            .get_conn()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO users (
+                uid, app_id, email, email_verified, phone_number, display_name,
+                photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash
+             ) VALUES (?1, ?2, ?3, 0, NULL, ?4, NULL, ?5, 0, ?6, ?6, ?6, ?7)",
+            params![
+                uid,
+                app_id,
+                normalized,
+                display_name,
+                providers_json,
+                now,
+                password_hash,
+            ],
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        Ok(AuthUser {
+            uid,
+            app_id: app_id.to_string(),
+            email: Some(normalized),
+            email_verified: false,
+            phone_number: None,
+            display_name,
+            photo_url: None,
+            providers,
+            disabled: false,
+            valid_since: now.clone(),
+            created_at: now.clone(),
+            last_login_at: Some(now),
+        })
+    }
+
+    pub fn get_user_by_email_with_password(
+        &self,
+        app_id: &str,
+        email: &str,
+    ) -> anyhow::Result<Option<(AuthUser, Option<String>)>> {
+        let normalized = email.trim().to_lowercase();
+        {
+            let conn = self.get_conn()?;
+            let found = conn
+                .query_row(
+                    "SELECT uid, app_id, email, email_verified, phone_number, display_name,
+                            photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash
+                     FROM users WHERE app_id = ?1 AND lower(email) = ?2",
+                    params![app_id, normalized],
+                    |row| {
+                        let providers_raw: String = row.get(7)?;
+                        let providers: Vec<String> =
+                            serde_json::from_str(&providers_raw).unwrap_or_default();
+                        let user = AuthUser {
+                            uid: row.get(0)?,
+                            app_id: row.get(1)?,
+                            email: row.get(2)?,
+                            email_verified: row.get::<_, i64>(3)? != 0,
+                            phone_number: row.get(4)?,
+                            display_name: row.get(5)?,
+                            photo_url: row.get(6)?,
+                            providers,
+                            disabled: row.get::<_, i64>(8)? != 0,
+                            valid_since: row.get(9)?,
+                            created_at: row.get(10)?,
+                            last_login_at: row.get(11)?,
+                        };
+                        let pw_hash: Option<String> = row.get(12)?;
+                        Ok((user, pw_hash))
+                    },
+                )
+                .optional()?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+
+        // Fallback: check Console's admin.db app_users if present.
+        if self.admin_db_path.exists() {
+            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
+                let found = admin_conn
+                    .query_row(
+                        "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, password_hash
+                         FROM app_users WHERE app_id = ?1 AND lower(email) = ?2",
+                        params![app_id, normalized],
+                        |row| {
+                            let providers_raw: String = row.get(5)?;
+                            let providers: Vec<String> =
+                                serde_json::from_str(&providers_raw).unwrap_or_default();
+                            let created_at: String = row.get(7)?;
+                            let user = AuthUser {
+                                uid: row.get(0)?,
+                                app_id: row.get(1)?,
+                                email: row.get(2)?,
+                                email_verified: false,
+                                phone_number: row.get(3)?,
+                                display_name: row.get(4)?,
+                                photo_url: None,
+                                providers,
+                                disabled: row.get::<_, i64>(6)? != 0,
+                                valid_since: created_at.clone(),
+                                created_at,
+                                last_login_at: row.get(8)?,
+                            };
+                            let pw_hash: Option<String> = row.get(9)?;
+                            Ok((user, pw_hash))
+                        },
+                    )
+                    .optional()?;
+                if found.is_some() {
+                    return Ok(found);
+                }
+            }
+        }
+
+        Ok(None)
+    }
+
+    pub fn touch_last_login(&self, app_id: &str, uid: &str) -> anyhow::Result<()> {
+        let now = now_secs().to_string();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "UPDATE users SET last_login_at = ?1 WHERE app_id = ?2 AND uid = ?3",
+            params![now, app_id, uid],
+        )?;
+        Ok(())
+    }
+
+    pub fn issue_oob_code(
+        &self,
+        app_id: &str,
+        uid: &str,
+        email: &str,
+        request_type: &str,
+        ttl_secs: u64,
+    ) -> anyhow::Result<String> {
+        let mut raw_bytes = [0u8; 24];
+        OsRng.fill_bytes(&mut raw_bytes);
+        let raw_code = hex::encode(raw_bytes);
+        let code_hash = hash_token(&raw_code);
+        let now = now_secs();
+        let expires_at = now + ttl_secs;
+
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO oob_codes (code_hash, app_id, uid, email, request_type, used, created_at, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
+            params![
+                code_hash,
+                app_id,
+                uid,
+                email.trim().to_lowercase(),
+                request_type,
+                now.to_string(),
+                expires_at as i64,
+            ],
+        )?;
+
+        Ok(raw_code)
+    }
+
+    pub fn verify_and_consume_oob_code(
+        &self,
+        app_id: &str,
+        raw_code: &str,
+        consume: bool,
+    ) -> Result<OobCodeRecord, FirebaseError> {
+        let code_hash = hash_token(raw_code);
+        let conn = self
+            .get_conn()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        let row = conn
+            .query_row(
+                "SELECT code_hash, app_id, uid, email, request_type, used, expires_at
+                 FROM oob_codes WHERE app_id = ?1 AND code_hash = ?2",
+                params![app_id, code_hash],
+                |row| {
+                    Ok((
+                        OobCodeRecord {
+                            code_hash: row.get(0)?,
+                            app_id: row.get(1)?,
+                            uid: row.get(2)?,
+                            email: row.get(3)?,
+                            request_type: row.get(4)?,
+                        },
+                        row.get::<_, i64>(5)? != 0,
+                        row.get::<_, i64>(6)? as u64,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?
+            .ok_or_else(FirebaseError::invalid_oob_code)?;
+
+        let (rec, used, expires_at) = row;
+        if used {
+            return Err(FirebaseError::invalid_oob_code());
+        }
+        if expires_at <= now_secs() {
+            return Err(FirebaseError::expired_oob_code());
+        }
+
+        if consume {
+            conn.execute(
+                "UPDATE oob_codes SET used = 1 WHERE code_hash = ?1",
+                params![rec.code_hash],
+            )
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        }
+
+        Ok(rec)
+    }
+
+    pub fn update_user_password(
+        &self,
+        app_id: &str,
+        uid: &str,
+        password_hash: &str,
+    ) -> anyhow::Result<()> {
+        let now = now_secs().to_string();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "UPDATE users SET password_hash = ?1, valid_since = ?2 WHERE app_id = ?3 AND uid = ?4",
+            params![password_hash, now, app_id, uid],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_user_profile(
+        &self,
+        app_id: &str,
+        uid: &str,
+        update: UserProfileUpdate,
+    ) -> Result<AuthUser, FirebaseError> {
+        let mut user = self
+            .get_user(app_id, uid)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?
+            .ok_or_else(FirebaseError::user_not_found)?;
+
+        if let Some(ref new_email) = update.email {
+            let normalized = new_email.trim().to_lowercase();
+            if let Some((existing, _)) = self
+                .get_user_by_email_with_password(app_id, &normalized)
+                .map_err(|e| FirebaseError::internal(e.to_string()))?
+            {
+                if existing.uid != uid {
+                    return Err(FirebaseError::email_exists());
+                }
+            }
+            user.email = Some(normalized);
+            user.email_verified = false;
+        }
+
+        if let Some(dn) = update.display_name {
+            user.display_name = dn;
+        }
+        if let Some(pu) = update.photo_url {
+            user.photo_url = pu;
+        }
+
+        let conn = self
+            .get_conn()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        let now = now_secs().to_string();
+        if update.password_hash.is_some() {
+            user.valid_since = now.clone();
+        }
+
+        conn.execute(
+            "UPDATE users SET email = ?1, email_verified = ?2, display_name = ?3, photo_url = ?4, valid_since = ?5
+             WHERE app_id = ?6 AND uid = ?7",
+            params![
+                user.email,
+                user.email_verified as i64,
+                user.display_name,
+                user.photo_url,
+                user.valid_since,
+                app_id,
+                uid,
+            ],
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        if let Some(pw_hash) = update.password_hash {
+            conn.execute(
+                "UPDATE users SET password_hash = ?1 WHERE app_id = ?2 AND uid = ?3",
+                params![pw_hash, app_id, uid],
+            )
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        }
+
+        Ok(user)
+    }
+
+    pub fn delete_user(&self, app_id: &str, uid: &str) -> anyhow::Result<bool> {
+        let conn = self.get_conn()?;
+        conn.execute(
+            "DELETE FROM refresh_tokens WHERE app_id = ?1 AND uid = ?2",
+            params![app_id, uid],
+        )?;
+        let deleted = conn.execute(
+            "DELETE FROM users WHERE app_id = ?1 AND uid = ?2",
+            params![app_id, uid],
+        )?;
+        Ok(deleted > 0)
     }
 }
 

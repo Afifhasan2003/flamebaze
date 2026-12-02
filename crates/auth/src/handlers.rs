@@ -1,5 +1,5 @@
 use crate::error::FirebaseError;
-use crate::store::{AuthApp, AuthUser};
+use crate::store::{AuthApp, AuthStore, AuthUser, UserProfileUpdate};
 use crate::AuthState;
 use axum::{
     body::Bytes,
@@ -11,6 +11,8 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 const ID_TOKEN_TTL_SECS: u64 = 3600;
+const REFRESH_TOKEN_TTL_SECS: u64 = 2_592_000;
+const OOB_CODE_TTL_SECS: u64 = 3600;
 
 #[derive(Debug, Deserialize)]
 pub struct ApiKeyQuery {
@@ -343,6 +345,470 @@ pub async fn revoke_token(
     }))
 }
 
+fn validate_email(email: &str) -> Result<String, FirebaseError> {
+    let trimmed = email.trim().to_lowercase();
+    if trimmed.is_empty() {
+        return Err(FirebaseError::missing_email());
+    }
+    let Some((local, domain)) = trimmed.split_once('@') else {
+        return Err(FirebaseError::invalid_email());
+    };
+    if local.is_empty()
+        || domain.is_empty()
+        || !domain.contains('.')
+        || domain.starts_with('.')
+        || domain.ends_with('.')
+    {
+        return Err(FirebaseError::invalid_email());
+    }
+    Ok(trimmed)
+}
+
+fn validate_password(password: &str) -> Result<(), FirebaseError> {
+    if password.is_empty() {
+        return Err(FirebaseError::missing_password());
+    }
+    if password.len() < 6 {
+        return Err(FirebaseError::weak_password());
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignUpRequest {
+    pub email: Option<String>,
+    pub password: Option<String>,
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub return_secure_token: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignUpResponse {
+    pub kind: &'static str,
+    pub id_token: String,
+    pub email: String,
+    pub refresh_token: String,
+    pub expires_in: String,
+    pub local_id: String,
+}
+
+pub async fn accounts_sign_up(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<SignUpRequest>,
+) -> Result<Json<SignUpResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let email = validate_email(payload.email.as_deref().unwrap_or(""))?;
+    let password = payload.password.as_deref().unwrap_or("");
+    validate_password(password)?;
+
+    let password_hash =
+        AuthStore::hash_password(password).map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    let user = state.store.create_email_user(
+        &app.app_id,
+        &email,
+        &password_hash,
+        payload.display_name.as_deref(),
+    )?;
+
+    let id_token = state
+        .jwt
+        .issue_id_token(&app.project_id, &user, "password", ID_TOKEN_TTL_SECS)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let refresh_token = state
+        .store
+        .issue_refresh_token(
+            &app.app_id,
+            &app.project_id,
+            &user.uid,
+            "password",
+            REFRESH_TOKEN_TTL_SECS,
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    let _ = payload.return_secure_token;
+
+    Ok(Json(SignUpResponse {
+        kind: "identitytoolkit#SignupNewUserResponse",
+        id_token,
+        email,
+        refresh_token,
+        expires_in: ID_TOKEN_TTL_SECS.to_string(),
+        local_id: user.uid,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInWithPasswordRequest {
+    pub email: Option<String>,
+    pub password: Option<String>,
+    #[serde(default)]
+    pub return_secure_token: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInWithPasswordResponse {
+    pub kind: &'static str,
+    pub local_id: String,
+    pub email: String,
+    pub display_name: String,
+    pub id_token: String,
+    pub registered: bool,
+    pub refresh_token: String,
+    pub expires_in: String,
+}
+
+pub async fn accounts_sign_in_with_password(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<SignInWithPasswordRequest>,
+) -> Result<Json<SignInWithPasswordResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let email = validate_email(payload.email.as_deref().unwrap_or(""))?;
+    let password = payload.password.as_deref().unwrap_or("");
+    if password.is_empty() {
+        return Err(FirebaseError::missing_password());
+    }
+
+    let (user, pw_hash) = state
+        .store
+        .get_user_by_email_with_password(&app.app_id, &email)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?
+        .ok_or_else(FirebaseError::email_not_found)?;
+
+    if user.disabled {
+        return Err(FirebaseError::user_disabled());
+    }
+
+    let Some(hash) = pw_hash else {
+        return Err(FirebaseError::invalid_password());
+    };
+    if !AuthStore::verify_password(password, &hash) {
+        return Err(FirebaseError::invalid_password());
+    }
+
+    let _ = state.store.touch_last_login(&app.app_id, &user.uid);
+
+    let id_token = state
+        .jwt
+        .issue_id_token(&app.project_id, &user, "password", ID_TOKEN_TTL_SECS)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let refresh_token = state
+        .store
+        .issue_refresh_token(
+            &app.app_id,
+            &app.project_id,
+            &user.uid,
+            "password",
+            REFRESH_TOKEN_TTL_SECS,
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    let _ = payload.return_secure_token;
+
+    Ok(Json(SignInWithPasswordResponse {
+        kind: "identitytoolkit#VerifyPasswordResponse",
+        local_id: user.uid,
+        email: user.email.unwrap_or(email),
+        display_name: user.display_name.unwrap_or_default(),
+        id_token,
+        registered: true,
+        refresh_token,
+        expires_in: ID_TOKEN_TTL_SECS.to_string(),
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendOobCodeRequest {
+    pub request_type: Option<String>,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SendOobCodeResponse {
+    pub kind: &'static str,
+    pub email: String,
+}
+
+pub async fn accounts_send_oob_code(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<SendOobCodeRequest>,
+) -> Result<Json<SendOobCodeResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let req_type = payload
+        .request_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| matches!(*s, "PASSWORD_RESET" | "VERIFY_EMAIL"))
+        .ok_or_else(|| FirebaseError::bad_request("INVALID_REQUEST_TYPE"))?;
+
+    let email = validate_email(payload.email.as_deref().unwrap_or(""))?;
+    let (user, _) = state
+        .store
+        .get_user_by_email_with_password(&app.app_id, &email)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?
+        .ok_or_else(FirebaseError::email_not_found)?;
+
+    let oob_code = state
+        .store
+        .issue_oob_code(&app.app_id, &user.uid, &email, req_type, OOB_CODE_TTL_SECS)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    tracing::info!(
+        project_id = %app.project_id,
+        email = %email,
+        request_type = %req_type,
+        oob_code = %oob_code,
+        "Generated OOB verification code (dev mode)"
+    );
+
+    Ok(Json(SendOobCodeResponse {
+        kind: "identitytoolkit#GetOobConfirmationCodeResponse",
+        email,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPasswordRequest {
+    pub oob_code: Option<String>,
+    pub new_password: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetPasswordResponse {
+    pub kind: &'static str,
+    pub email: String,
+    pub request_type: String,
+}
+
+pub async fn accounts_reset_password(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<ResetPasswordRequest>,
+) -> Result<Json<ResetPasswordResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let oob_code = payload
+        .oob_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(FirebaseError::invalid_oob_code)?;
+
+    let consume = payload.new_password.is_some();
+    let rec = state
+        .store
+        .verify_and_consume_oob_code(&app.app_id, oob_code, consume)?;
+
+    if let Some(new_pw) = payload.new_password.as_deref() {
+        validate_password(new_pw)?;
+        let hash =
+            AuthStore::hash_password(new_pw).map_err(|e| FirebaseError::internal(e.to_string()))?;
+        state
+            .store
+            .update_user_password(&app.app_id, &rec.uid, &hash)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        state
+            .store
+            .revoke_user_refresh_tokens(&app.app_id, &rec.uid)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    }
+
+    Ok(Json(ResetPasswordResponse {
+        kind: "identitytoolkit#ResetPasswordResponse",
+        email: rec.email,
+        request_type: rec.request_type,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAccountRequest {
+    pub id_token: Option<String>,
+    pub display_name: Option<String>,
+    pub photo_url: Option<String>,
+    pub password: Option<String>,
+    pub email: Option<String>,
+    pub delete_attribute: Option<Vec<String>>,
+    #[serde(default)]
+    pub return_secure_token: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAccountResponse {
+    pub kind: &'static str,
+    pub local_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo_url: Option<String>,
+    pub provider_user_info: Vec<ProviderUserInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_in: Option<String>,
+}
+
+pub async fn accounts_update(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<UpdateAccountRequest>,
+) -> Result<Json<UpdateAccountResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let id_token = payload
+        .id_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(FirebaseError::invalid_id_token)?;
+
+    let claims = state.jwt.verify_id_token(id_token)?;
+    if claims.aud != app.project_id {
+        return Err(FirebaseError::invalid_id_token());
+    }
+
+    let mut update = UserProfileUpdate::default();
+    if let Some(ref email) = payload.email {
+        update.email = Some(validate_email(email)?);
+    }
+    if let Some(ref pw) = payload.password {
+        validate_password(pw)?;
+        update.password_hash =
+            Some(AuthStore::hash_password(pw).map_err(|e| FirebaseError::internal(e.to_string()))?);
+    }
+    if let Some(ref dn) = payload.display_name {
+        let trimmed = dn.trim();
+        update.display_name = Some(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        });
+    }
+    if let Some(ref pu) = payload.photo_url {
+        let trimmed = pu.trim();
+        update.photo_url = Some(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        });
+    }
+    if let Some(ref attrs) = payload.delete_attribute {
+        for attr in attrs {
+            match attr.as_str() {
+                "DISPLAY_NAME" => update.display_name = Some(None),
+                "PHOTO_URL" => update.photo_url = Some(None),
+                _ => {}
+            }
+        }
+    }
+
+    let should_rotate_tokens =
+        payload.return_secure_token || update.password_hash.is_some() || update.email.is_some();
+
+    let user = state
+        .store
+        .update_user_profile(&app.app_id, &claims.sub, update)?;
+
+    let (new_id_token, new_refresh_token, expires_in) = if should_rotate_tokens {
+        let id_t = state
+            .jwt
+            .issue_id_token(&app.project_id, &user, "password", ID_TOKEN_TTL_SECS)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        let rt = state
+            .store
+            .issue_refresh_token(
+                &app.app_id,
+                &app.project_id,
+                &user.uid,
+                "password",
+                REFRESH_TOKEN_TTL_SECS,
+            )
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        (Some(id_t), Some(rt), Some(ID_TOKEN_TTL_SECS.to_string()))
+    } else {
+        (None, None, None)
+    };
+
+    let provider_user_info = user
+        .providers
+        .iter()
+        .map(|prov| ProviderUserInfo {
+            provider_id: prov.clone(),
+            federated_id: user.email.clone().or_else(|| user.phone_number.clone()),
+            email: user.email.clone(),
+            raw_id: user.email.clone().or_else(|| user.phone_number.clone()),
+        })
+        .collect();
+
+    Ok(Json(UpdateAccountResponse {
+        kind: "identitytoolkit#SetAccountInfoResponse",
+        local_id: user.uid,
+        email: user.email,
+        display_name: user.display_name,
+        photo_url: user.photo_url,
+        provider_user_info,
+        id_token: new_id_token,
+        refresh_token: new_refresh_token,
+        expires_in,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteAccountRequest {
+    pub id_token: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeleteAccountResponse {
+    pub kind: &'static str,
+}
+
+pub async fn accounts_delete(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<DeleteAccountRequest>,
+) -> Result<Json<DeleteAccountResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let id_token = payload
+        .id_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(FirebaseError::invalid_id_token)?;
+
+    let claims = state.jwt.verify_id_token(id_token)?;
+    if claims.aud != app.project_id {
+        return Err(FirebaseError::invalid_id_token());
+    }
+
+    let deleted = state
+        .store
+        .delete_user(&app.app_id, &claims.sub)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    if !deleted {
+        return Err(FirebaseError::user_not_found());
+    }
+
+    Ok(Json(DeleteAccountResponse {
+        kind: "identitytoolkit#DeleteAccountResponse",
+    }))
+}
+
 pub async fn v1_dispatch(
     State(state): State<AuthState>,
     Path(action): Path<String>,
@@ -351,6 +817,54 @@ pub async fn v1_dispatch(
     body: Bytes,
 ) -> Result<Response, FirebaseError> {
     match action.as_str() {
+        "accounts:signUp" => {
+            let payload: SignUpRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(accounts_sign_up(State(state), Query(query), Json(payload))
+                .await?
+                .into_response())
+        }
+        "accounts:signInWithPassword" => {
+            let payload: SignInWithPasswordRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(
+                accounts_sign_in_with_password(State(state), Query(query), Json(payload))
+                    .await?
+                    .into_response(),
+            )
+        }
+        "accounts:sendOobCode" => {
+            let payload: SendOobCodeRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(
+                accounts_send_oob_code(State(state), Query(query), Json(payload))
+                    .await?
+                    .into_response(),
+            )
+        }
+        "accounts:resetPassword" => {
+            let payload: ResetPasswordRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(
+                accounts_reset_password(State(state), Query(query), Json(payload))
+                    .await?
+                    .into_response(),
+            )
+        }
+        "accounts:update" => {
+            let payload: UpdateAccountRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(accounts_update(State(state), Query(query), Json(payload))
+                .await?
+                .into_response())
+        }
+        "accounts:delete" => {
+            let payload: DeleteAccountRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(accounts_delete(State(state), Query(query), Json(payload))
+                .await?
+                .into_response())
+        }
         "accounts:lookup" => {
             let payload: LookupRequest = serde_json::from_slice(&body)
                 .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
