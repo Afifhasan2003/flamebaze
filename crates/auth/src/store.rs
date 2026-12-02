@@ -65,6 +65,13 @@ pub struct UserProfileUpdate {
     pub password_hash: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GoogleOAuthConfig {
+    pub enabled: bool,
+    pub client_id: String,
+    pub client_secret: String,
+}
+
 #[derive(Clone)]
 pub struct AuthStore {
     conn: Arc<Mutex<Connection>>,
@@ -186,6 +193,33 @@ impl AuthStore {
 
                 INSERT INTO schema_version (version, applied_at)
                 VALUES (2, datetime('now'));",
+            )?;
+        }
+
+        if version < 3 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS app_oauth_configs (
+                    app_id TEXT PRIMARY KEY,
+                    google_enabled INTEGER NOT NULL DEFAULT 0,
+                    google_client_id TEXT NOT NULL DEFAULT '',
+                    google_client_secret TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS federated_identities (
+                    app_id TEXT NOT NULL,
+                    provider_id TEXT NOT NULL,
+                    raw_id TEXT NOT NULL,
+                    uid TEXT NOT NULL,
+                    email TEXT,
+                    PRIMARY KEY (app_id, provider_id, raw_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_federated_uid
+                    ON federated_identities(app_id, uid);
+
+                INSERT INTO schema_version (version, applied_at)
+                VALUES (3, datetime('now'));",
             )?;
         }
 
@@ -827,6 +861,10 @@ impl AuthStore {
     pub fn delete_user(&self, app_id: &str, uid: &str) -> anyhow::Result<bool> {
         let conn = self.get_conn()?;
         conn.execute(
+            "DELETE FROM federated_identities WHERE app_id = ?1 AND uid = ?2",
+            params![app_id, uid],
+        )?;
+        conn.execute(
             "DELETE FROM refresh_tokens WHERE app_id = ?1 AND uid = ?2",
             params![app_id, uid],
         )?;
@@ -835,6 +873,223 @@ impl AuthStore {
             params![app_id, uid],
         )?;
         Ok(deleted > 0)
+    }
+
+    pub fn set_google_oauth_config(
+        &self,
+        app_id: &str,
+        enabled: bool,
+        client_id: &str,
+        client_secret: &str,
+    ) -> anyhow::Result<GoogleOAuthConfig> {
+        let now = now_secs().to_string();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO app_oauth_configs (app_id, google_enabled, google_client_id, google_client_secret, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(app_id) DO UPDATE SET
+                google_enabled = excluded.google_enabled,
+                google_client_id = excluded.google_client_id,
+                google_client_secret = excluded.google_client_secret,
+                updated_at = excluded.updated_at",
+            params![
+                app_id,
+                enabled as i64,
+                client_id.trim(),
+                client_secret.trim(),
+                now
+            ],
+        )?;
+        Ok(GoogleOAuthConfig {
+            enabled,
+            client_id: client_id.trim().to_string(),
+            client_secret: client_secret.trim().to_string(),
+        })
+    }
+
+    pub fn get_google_oauth_config(&self, app_id: &str) -> anyhow::Result<GoogleOAuthConfig> {
+        {
+            let conn = self.get_conn()?;
+            let found = conn
+                .query_row(
+                    "SELECT google_enabled, google_client_id, google_client_secret
+                     FROM app_oauth_configs WHERE app_id = ?1",
+                    params![app_id],
+                    |row| {
+                        Ok(GoogleOAuthConfig {
+                            enabled: row.get::<_, i64>(0)? != 0,
+                            client_id: row.get(1)?,
+                            client_secret: row.get(2)?,
+                        })
+                    },
+                )
+                .optional()?;
+            if let Some(cfg) = found {
+                return Ok(cfg);
+            }
+        }
+
+        // Fallback: check Console's admin.db app_auth_providers if present.
+        if self.admin_db_path.exists() {
+            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
+                let found = admin_conn
+                    .query_row(
+                        "SELECT google_enabled, google_client_id, google_client_secret
+                         FROM app_auth_providers WHERE app_id = ?1",
+                        params![app_id],
+                        |row| {
+                            Ok(GoogleOAuthConfig {
+                                enabled: row.get::<_, i64>(0)? != 0,
+                                client_id: row.get(1)?,
+                                client_secret: row.get(2)?,
+                            })
+                        },
+                    )
+                    .optional()?;
+                if let Some(cfg) = found {
+                    return Ok(cfg);
+                }
+            }
+        }
+
+        Ok(GoogleOAuthConfig::default())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_federated_user(
+        &self,
+        app_id: &str,
+        provider_id: &str,
+        raw_id: &str,
+        email: Option<&str>,
+        email_verified: bool,
+        full_name: Option<&str>,
+        photo_url: Option<&str>,
+    ) -> Result<(AuthUser, bool), FirebaseError> {
+        let normalized_email = email
+            .map(|e| e.trim().to_lowercase())
+            .filter(|e| !e.is_empty());
+        let display_name = full_name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let photo = photo_url
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        // 1. Check existing federated identity by (app_id, provider_id, raw_id).
+        let existing_uid: Option<String> = {
+            let conn = self
+                .get_conn()
+                .map_err(|e| FirebaseError::internal(e.to_string()))?;
+            conn.query_row(
+                "SELECT uid FROM federated_identities
+                 WHERE app_id = ?1 AND provider_id = ?2 AND raw_id = ?3",
+                params![app_id, provider_id, raw_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?
+        };
+
+        if let Some(uid) = existing_uid {
+            if let Some(mut user) = self
+                .get_user(app_id, &uid)
+                .map_err(|e| FirebaseError::internal(e.to_string()))?
+            {
+                if user.disabled {
+                    return Err(FirebaseError::user_disabled());
+                }
+                user.last_login_at = Some(now_secs().to_string());
+                if display_name.is_some() {
+                    user.display_name = display_name;
+                }
+                if photo.is_some() {
+                    user.photo_url = photo;
+                }
+                if email_verified {
+                    user.email_verified = true;
+                }
+                self.upsert_user(&user)
+                    .map_err(|e| FirebaseError::internal(e.to_string()))?;
+                return Ok((user, false));
+            }
+        }
+
+        // 2. Link by verified email if an account already exists with that email.
+        if email_verified {
+            if let Some(ref email_addr) = normalized_email {
+                if let Some((mut user, _)) = self
+                    .get_user_by_email_with_password(app_id, email_addr)
+                    .map_err(|e| FirebaseError::internal(e.to_string()))?
+                {
+                    if user.disabled {
+                        return Err(FirebaseError::user_disabled());
+                    }
+                    if !user.providers.iter().any(|p| p == provider_id) {
+                        user.providers.push(provider_id.to_string());
+                    }
+                    user.email_verified = true;
+                    user.last_login_at = Some(now_secs().to_string());
+                    if user.display_name.is_none() {
+                        user.display_name = display_name;
+                    }
+                    if user.photo_url.is_none() {
+                        user.photo_url = photo;
+                    }
+                    self.upsert_user(&user)
+                        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+                    let conn = self
+                        .get_conn()
+                        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+                    conn.execute(
+                        "INSERT OR REPLACE INTO federated_identities (app_id, provider_id, raw_id, uid, email)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![app_id, provider_id, raw_id, user.uid, email_addr],
+                    )
+                    .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+                    return Ok((user, false));
+                }
+            }
+        }
+
+        // 3. Create new user + federated identity.
+        let mut rand_bytes = [0u8; 14];
+        OsRng.fill_bytes(&mut rand_bytes);
+        let uid = hex::encode(rand_bytes);
+        let now = now_secs().to_string();
+
+        let user = AuthUser {
+            uid: uid.clone(),
+            app_id: app_id.to_string(),
+            email: normalized_email.clone(),
+            email_verified,
+            phone_number: None,
+            display_name,
+            photo_url: photo,
+            providers: vec![provider_id.to_string()],
+            disabled: false,
+            valid_since: now.clone(),
+            created_at: now.clone(),
+            last_login_at: Some(now),
+        };
+        self.upsert_user(&user)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        let conn = self
+            .get_conn()
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO federated_identities (app_id, provider_id, raw_id, uid, email)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![app_id, provider_id, raw_id, uid, normalized_email],
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        Ok((user, true))
     }
 }
 

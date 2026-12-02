@@ -1,13 +1,15 @@
 use crate::error::FirebaseError;
+use crate::google_oauth::verify_google_id_token;
 use crate::store::{AuthApp, AuthStore, AuthUser, UserProfileUpdate};
 use crate::AuthState;
 use axum::{
     body::Bytes,
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     Json,
 };
+use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 
 const ID_TOKEN_TTL_SECS: u64 = 3600;
@@ -809,6 +811,305 @@ pub async fn accounts_delete(
     }))
 }
 
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateAuthUriRequest {
+    pub identifier: Option<String>,
+    pub continue_uri: Option<String>,
+    pub provider_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateAuthUriResponse {
+    pub kind: &'static str,
+    pub auth_uri: String,
+    pub registered: bool,
+    pub provider_id: String,
+    pub session_id: String,
+}
+
+pub async fn accounts_create_auth_uri(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<CreateAuthUriRequest>,
+) -> Result<Json<CreateAuthUriResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let provider_id = payload
+        .provider_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("google.com")
+        .to_string();
+
+    if provider_id != "google.com" {
+        return Err(FirebaseError::operation_not_allowed());
+    }
+
+    let google_cfg = state
+        .store
+        .get_google_oauth_config(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    if !google_cfg.enabled {
+        return Err(FirebaseError::operation_not_allowed());
+    }
+
+    let continue_uri = payload
+        .continue_uri
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("http://localhost");
+
+    let mut session_bytes = [0u8; 16];
+    OsRng.fill_bytes(&mut session_bytes);
+    let session_id = hex::encode(session_bytes);
+
+    let registered = if let Some(ident) = payload
+        .identifier
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        state
+            .store
+            .get_user_by_email_with_password(&app.app_id, ident)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?
+            .is_some()
+    } else {
+        false
+    };
+
+    let auth_uri = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=openid%20email%20profile&state={}",
+        percent_encode(&google_cfg.client_id),
+        percent_encode(continue_uri),
+        percent_encode(&session_id),
+    );
+
+    Ok(Json(CreateAuthUriResponse {
+        kind: "identitytoolkit#CreateAuthUriResponse",
+        auth_uri,
+        registered,
+        provider_id,
+        session_id,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInWithIdpRequest {
+    pub request_uri: Option<String>,
+    pub post_body: Option<String>,
+    #[serde(default)]
+    pub return_secure_token: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInWithIdpResponse {
+    pub kind: &'static str,
+    pub federated_id: String,
+    pub provider_id: String,
+    pub local_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    pub email_verified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo_url: Option<String>,
+    pub id_token: String,
+    pub refresh_token: String,
+    pub expires_in: String,
+    pub is_new_user: bool,
+}
+
+fn parse_form_pairs(raw: &str) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    for pair in raw.trim_start_matches('?').split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        if let Some((k, v)) = pair.split_once('=') {
+            map.insert(percent_decode(k), percent_decode(v));
+        }
+    }
+    map
+}
+
+pub async fn accounts_sign_in_with_idp(
+    State(state): State<AuthState>,
+    Query(query): Query<ApiKeyQuery>,
+    Json(payload): Json<SignInWithIdpRequest>,
+) -> Result<Json<SignInWithIdpResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    let _ = (&payload.request_uri, payload.return_secure_token);
+
+    let google_cfg = state
+        .store
+        .get_google_oauth_config(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    if !google_cfg.enabled {
+        return Err(FirebaseError::operation_not_allowed());
+    }
+
+    let post_body = payload
+        .post_body
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| FirebaseError::invalid_idp_response("Missing postBody"))?;
+
+    let params = parse_form_pairs(post_body);
+    let provider_id = params
+        .get("providerId")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("google.com");
+    if provider_id != "google.com" {
+        return Err(FirebaseError::operation_not_allowed());
+    }
+
+    let google_id_token = params
+        .get("id_token")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| FirebaseError::invalid_idp_response("Missing id_token in postBody"))?;
+
+    let claims = verify_google_id_token(
+        google_id_token,
+        &google_cfg.client_id,
+        &state.google_jwks,
+        state.config.allow_mock_oauth,
+    )?;
+
+    let email_verified = claims.email_verified.unwrap_or(false);
+    let (user, is_new_user) = state.store.upsert_federated_user(
+        &app.app_id,
+        "google.com",
+        &claims.sub,
+        claims.email.as_deref(),
+        email_verified,
+        claims.name.as_deref(),
+        claims.picture.as_deref(),
+    )?;
+
+    let id_token = state
+        .jwt
+        .issue_id_token(&app.project_id, &user, "google.com", ID_TOKEN_TTL_SECS)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let refresh_token = state
+        .store
+        .issue_refresh_token(
+            &app.app_id,
+            &app.project_id,
+            &user.uid,
+            "google.com",
+            REFRESH_TOKEN_TTL_SECS,
+        )
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    Ok(Json(SignInWithIdpResponse {
+        kind: "identitytoolkit#VerifyAssertionResponse",
+        federated_id: format!("https://accounts.google.com/{}", claims.sub),
+        provider_id: "google.com".to_string(),
+        local_id: user.uid,
+        email: user.email,
+        email_verified: user.email_verified,
+        full_name: user.display_name,
+        photo_url: user.photo_url,
+        id_token,
+        refresh_token,
+        expires_in: ID_TOKEN_TTL_SECS.to_string(),
+        is_new_user,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OAuthCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+    pub continue_uri: Option<String>,
+    pub key: Option<String>,
+}
+
+pub async fn oauth_google_callback(
+    State(state): State<AuthState>,
+    Query(query): Query<OAuthCallbackQuery>,
+) -> Result<Response, FirebaseError> {
+    if let Some(err) = query.error.as_deref().filter(|s| !s.is_empty()) {
+        return Err(FirebaseError::invalid_idp_response(err));
+    }
+
+    let code = query
+        .code
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| FirebaseError::bad_request("MISSING_OAUTH_CODE"))?;
+
+    if let Some(ref api_key) = query.key {
+        let app = resolve_app_from_query(
+            &state,
+            &ApiKeyQuery {
+                key: Some(api_key.clone()),
+            },
+        )?;
+        let google_cfg = state
+            .store
+            .get_google_oauth_config(&app.app_id)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        if !google_cfg.enabled
+            || google_cfg.client_id.is_empty()
+            || google_cfg.client_secret.is_empty()
+        {
+            return Err(FirebaseError::operation_not_allowed());
+        }
+    }
+
+    if let Some(continue_uri) = query
+        .continue_uri
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let sep = if continue_uri.contains('?') { '&' } else { '?' };
+        let target = format!(
+            "{}{}code={}&state={}",
+            continue_uri,
+            sep,
+            percent_encode(code),
+            percent_encode(query.state.as_deref().unwrap_or(""))
+        );
+        return Ok(Redirect::temporary(&target).into_response());
+    }
+
+    Ok(Json(serde_json::json!({
+        "providerId": "google.com",
+        "code": code,
+        "state": query.state,
+    }))
+    .into_response())
+}
+
 pub async fn v1_dispatch(
     State(state): State<AuthState>,
     Path(action): Path<String>,
@@ -817,6 +1118,24 @@ pub async fn v1_dispatch(
     body: Bytes,
 ) -> Result<Response, FirebaseError> {
     match action.as_str() {
+        "accounts:createAuthUri" => {
+            let payload: CreateAuthUriRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(
+                accounts_create_auth_uri(State(state), Query(query), Json(payload))
+                    .await?
+                    .into_response(),
+            )
+        }
+        "accounts:signInWithIdp" => {
+            let payload: SignInWithIdpRequest = serde_json::from_slice(&body)
+                .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
+            Ok(
+                accounts_sign_in_with_idp(State(state), Query(query), Json(payload))
+                    .await?
+                    .into_response(),
+            )
+        }
         "accounts:signUp" => {
             let payload: SignUpRequest = serde_json::from_slice(&body)
                 .map_err(|_| FirebaseError::bad_request("INVALID_JSON"))?;
