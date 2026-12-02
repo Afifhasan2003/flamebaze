@@ -72,6 +72,46 @@ impl FirebaseError {
         Self::new(StatusCode::BAD_REQUEST, "USER_DISABLED", "invalid")
     }
 
+    pub fn email_exists() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "EMAIL_EXISTS", "invalid")
+    }
+
+    pub fn email_not_found() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "EMAIL_NOT_FOUND", "invalid")
+    }
+
+    pub fn invalid_password() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "INVALID_PASSWORD", "invalid")
+    }
+
+    pub fn invalid_email() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "INVALID_EMAIL", "invalid")
+    }
+
+    pub fn weak_password() -> Self {
+        Self::new(
+            StatusCode::BAD_REQUEST,
+            "WEAK_PASSWORD : Password should be at least 6 characters",
+            "invalid",
+        )
+    }
+
+    pub fn invalid_oob_code() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "INVALID_OOB_CODE", "invalid")
+    }
+
+    pub fn expired_oob_code() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "EXPIRED_OOB_CODE", "invalid")
+    }
+
+    pub fn missing_email() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "MISSING_EMAIL", "invalid")
+    }
+
+    pub fn missing_password() -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "MISSING_PASSWORD", "invalid")
+    }
+
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, message, "invalid")
     }
