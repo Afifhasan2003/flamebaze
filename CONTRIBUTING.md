@@ -22,8 +22,38 @@ To preserve the intellectual property integrity of Flamebaze:
 - **Rust Toolchain**: 1.78.0+ (installed via rustup).
 - **Node.js**: 20+ LTS and npm 10+.
 - **Angular CLI**: Optional, or use `npm run` scripts inside `ui/`.
+- **Make**: GNU Make (recommended for the quick setup below).
 
-### Building and Testing
+### Quick Setup (Recommended)
+
+If you have `make` installed, the Makefile handles everything — dependency installation, UI build order, and the correct `-bin` package names — so you don't have to remember them.
+
+1. **First-time setup** (installs npm deps and builds the UI):
+   ```bash
+   make setup
+   ```
+2. **Build the full workspace** (UI + all Rust crates):
+   ```bash
+   make build
+   ```
+3. **Run all services:**
+   ```bash
+   make run-all
+   ```
+4. **Create your first admin:**
+   ```bash
+   make admin-create USER=myadmin
+   ```
+5. **Run the full CI check locally before pushing:**
+   ```bash
+   make check
+   ```
+6. **See all available commands:**
+   ```bash
+   make help
+   ```
+
+### Manual Setup (Alternative)
 
 1. **Build the UI assets (required before compiling the console crate):**
    The `flamebaze-console` crate embeds the Angular SPA at compile time via `RustEmbed`. You must build the UI first, or the Rust build will fail:
@@ -126,6 +156,7 @@ Please write commit messages following the [Conventional Commits](https://www.co
 ## Pull Request Checklist
 
 Before submitting a PR, ensure:
+- [ ] `make check` passes.
 - [ ] `cargo fmt --all -- --check` passes.
 - [ ] `cargo clippy --workspace -- -D warnings` passes without warnings.
 - [ ] `cargo test --workspace` passes.
