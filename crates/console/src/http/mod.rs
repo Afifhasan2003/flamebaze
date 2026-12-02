@@ -70,27 +70,7 @@ pub fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 async fn static_or_spa_handler(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
 
-    if path.is_empty() {
-        return Response::builder()
-            .status(StatusCode::TEMPORARY_REDIRECT)
-            .header(header::LOCATION, "/_console/")
-            .body(Body::empty())
-            .unwrap_or_else(|_| Response::new(Body::empty()));
-    }
-
-    let relative_path = if let Some(stripped) = path.strip_prefix("_console/") {
-        stripped
-    } else if path == "_console" {
-        ""
-    } else {
-        path
-    };
-
-    let target_file = if relative_path.is_empty() {
-        "index.html"
-    } else {
-        relative_path
-    };
+    let target_file = if path.is_empty() { "index.html" } else { path };
 
     if let Some(file) = Asset::get(target_file) {
         let mime = mime_guess::from_path(target_file).first_or_octet_stream();

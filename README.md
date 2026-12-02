@@ -105,7 +105,7 @@ curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh
    ```bash
    docker compose exec console flamebaze-console admin create admin
    ```
-4. Access the web console at `http://localhost:4000/_console/`.
+4. Access the web console at `http://localhost:4000`.
 
 ### Option 3: From Source (Development)
 

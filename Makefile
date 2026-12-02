@@ -5,7 +5,7 @@
        fmt lint test check \
        docker-up docker-down docker-build docker-logs \
        clean clean-data \
-       _ensure-ui-deps _require-ui
+       _ensure-ui-deps _require-ui _print-ports
 
 .DEFAULT_GOAL := help
 
@@ -17,15 +17,7 @@ UI_DIST      := $(UI_DIR)/dist/flamebaze-ui/browser
 DOCKER_COMP  := docker compose -f docker/docker-compose.yml
 PROFILES     := --profile auth --profile flamestore --profile storage --profile functions
 BACKEND_BINS := flamebaze-auth-bin flamebaze-flamestore-bin flamebaze-storage-bin flamebaze-functions-bin flamebaze-console-bin
-
-define PRINT_PORTS
-	@echo "  Services & Ports:"
-	@echo "    • Console     http://localhost:4000/_console/  (:4000)"
-	@echo "    • Auth        http://localhost:9099            (:9099)"
-	@echo "    • Flamestore  http://localhost:8080            (:8080)"
-	@echo "    • Storage     http://localhost:9199            (:9199)"
-	@echo "    • Functions   http://localhost:5001            (:5001)"
-endef
+BACKEND_PORTS := 4000 9099 8080 9199 5001
 
 # ── Help ───────────────────────────────────────────────────────────
 help: ## Show all available commands
@@ -42,8 +34,7 @@ setup: ui-install ui-build ## First-time setup (install deps + build UI)
 	@echo ""
 	@echo "  ✓ Setup complete. Run 'make build' to compile the Rust workspace."
 	@echo ""
-	$(PRINT_PORTS)
-	@echo ""
+	@$(MAKE) --no-print-directory _print-ports
 
 ui-install: ## Install UI npm dependencies
 	cd $(UI_DIR) && $(NPM) install
@@ -81,22 +72,17 @@ run-functions: ## Run functions gateway (:5001)
 
 run-all: _require-ui ## Run ALL services concurrently (Ctrl+C stops all)
 	@echo "Starting all Flamebaze services..."
-	@echo ""
-	$(PRINT_PORTS)
-	@echo ""
 	@trap 'kill 0' EXIT; \
 	for bin in $(BACKEND_BINS); do $(CARGO) run -p $$bin & done; \
+	(bash -c 'for _ in $$(seq 1 240); do ok=1; for p in $(BACKEND_PORTS); do (</dev/tcp/127.0.0.1/$$p) 2>/dev/null || { ok=0; break; }; done; [ $$ok -eq 1 ] && break; sleep 0.5; done; sleep 0.5'; $(MAKE) --no-print-directory _print-ports) & \
 	wait
 
 dev: _require-ui _ensure-ui-deps ## Run ALL services + UI dev server concurrently (Ctrl+C stops all)
 	@echo "Starting all Flamebaze services + UI dev server..."
-	@echo ""
-	$(PRINT_PORTS)
-	@echo "    • UI Dev      http://localhost:4200            (:4200)"
-	@echo ""
 	@trap 'kill 0' EXIT; \
 	for bin in $(BACKEND_BINS); do $(CARGO) run -p $$bin & done; \
 	(cd $(UI_DIR) && $(NPM) run start) & \
+	(bash -c 'for _ in $$(seq 1 240); do ok=1; for p in $(BACKEND_PORTS) 4200; do (</dev/tcp/127.0.0.1/$$p) 2>/dev/null || { ok=0; break; }; done; [ $$ok -eq 1 ] && break; sleep 0.5; done; sleep 0.5'; SHOW_UI_DEV=1 $(MAKE) --no-print-directory _print-ports) & \
 	wait
 
 # ── Admin CLI ──────────────────────────────────────────────────────
@@ -157,6 +143,17 @@ clean-data: ## Remove local data directory (SQLite DBs, uploads)
 	@echo "  ✓ Local data directory removed."
 
 # ── Internal Guards ────────────────────────────────────────────────
+_print-ports:
+	@echo ""
+	@echo "  Services & Ports:"
+	@echo "    • Console     http://localhost:4000            (:4000)"
+	@echo "    • Auth        http://localhost:9099            (:9099)"
+	@echo "    • Flamestore  http://localhost:8080            (:8080)"
+	@echo "    • Storage     http://localhost:9199            (:9199)"
+	@echo "    • Functions   http://localhost:5001            (:5001)"
+	@if [ "$(SHOW_UI_DEV)" = "1" ]; then echo "    • UI Dev      http://localhost:4200            (:4200)"; fi
+	@echo ""
+
 _ensure-ui-deps:
 	@if [ ! -d "$(UI_DIR)/node_modules" ]; then \
 		echo ""; \
