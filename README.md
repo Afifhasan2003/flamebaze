@@ -107,6 +107,17 @@ curl -fsSL https://raw.githubusercontent.com/flamebaze/installer/main/install.sh
    ```
 4. Access the web console at `http://localhost:4000/_console/`.
 
+### Option 3: From Source (Development)
+
+If you have Rust, Node.js, and `make` installed, use the Makefile for local development:
+
+```bash
+make setup && make build
+make run-all
+```
+
+See [Development](#development) below or [CONTRIBUTING.md](CONTRIBUTING.md) for all Makefile targets and manual setup instructions.
+
 ### Uninstall
 
 To stop services and remove Flamebaze binaries while preserving configuration and data:
