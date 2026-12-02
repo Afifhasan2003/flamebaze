@@ -1,4 +1,4 @@
-use flamebaze_console::admin_store::AdminStore;
+use flamebaze_console::admin_store::{AdminStore, CreateAppUserInput, UpdateAuthProvidersInput};
 use tempfile::tempdir;
 
 #[test]
@@ -32,6 +32,100 @@ fn test_admin_store_crud_and_auth() -> anyhow::Result<()> {
 
     let session_after_reset = store.verify_session(&session_token)?;
     assert!(session_after_reset.is_none());
+
+    Ok(())
+}
+
+#[test]
+fn test_app_auth_providers_and_users_crud() -> anyhow::Result<()> {
+    let dir = tempdir()?;
+    let db_path = dir.path().join("admin.db");
+    let store = AdminStore::new(&db_path)?;
+
+    let app = store.create_app("Demo App", Some("demo-app"))?;
+
+    // Default provider config
+    let defaults = store.get_auth_providers(&app.id)?;
+    assert!(!defaults.email_password_enabled);
+    assert!(defaults.email_enumeration_protection);
+    assert!(!defaults.google_enabled);
+
+    // Upsert provider config
+    let updated = store.upsert_auth_providers(
+        &app.id,
+        &UpdateAuthProvidersInput {
+            email_password_enabled: true,
+            email_enumeration_protection: false,
+            google_enabled: true,
+            google_client_id: "client-123".to_string(),
+            google_client_secret: "secret-456".to_string(),
+            phone_password_enabled: true,
+            phone_otp_enabled: true,
+        },
+    )?;
+    assert!(updated.email_password_enabled);
+    assert!(!updated.email_enumeration_protection);
+    assert!(updated.google_enabled);
+    assert_eq!(updated.google_client_id, "client-123");
+
+    let fetched = store.get_auth_providers(&app.id)?;
+    assert_eq!(fetched.google_client_secret, "secret-456");
+    assert!(fetched.phone_otp_enabled);
+
+    // Create users
+    let u1 = store.create_app_user(
+        &app.id,
+        CreateAppUserInput {
+            email: Some("Alice@Example.com".to_string()),
+            phone: None,
+            password: Some("secret123".to_string()),
+            display_name: Some("Alice".to_string()),
+            provider: None,
+        },
+    )?;
+    assert_eq!(u1.email.as_deref(), Some("alice@example.com"));
+    assert_eq!(u1.providers, vec!["password"]);
+    assert!(!u1.disabled);
+
+    let u2 = store.create_app_user(
+        &app.id,
+        CreateAppUserInput {
+            email: None,
+            phone: Some("+15550100".to_string()),
+            password: Some("secret123".to_string()),
+            display_name: None,
+            provider: Some("phone".to_string()),
+        },
+    )?;
+    assert_eq!(u2.phone.as_deref(), Some("+15550100"));
+    assert_eq!(u2.providers, vec!["phone"]);
+
+    // List & search
+    let all = store.list_app_users(&app.id, None, 1, 10)?;
+    assert_eq!(all.total, 2);
+    assert_eq!(all.users.len(), 2);
+
+    let filtered = store.list_app_users(&app.id, Some("alice"), 1, 10)?;
+    assert_eq!(filtered.total, 1);
+    assert_eq!(filtered.users[0].uid, u1.uid);
+
+    // Disable / Enable
+    let disabled = store
+        .set_app_user_disabled(&app.id, &u1.uid, true)?
+        .expect("user should exist");
+    assert!(disabled.disabled);
+
+    // Reset password
+    assert!(store.reset_app_user_password(&app.id, &u1.uid, "newpass123")?);
+    assert!(store
+        .reset_app_user_password(&app.id, &u1.uid, "123")
+        .is_err());
+
+    // Delete user
+    assert!(store.delete_app_user(&app.id, &u2.uid)?);
+    assert!(!store.delete_app_user(&app.id, &u2.uid)?);
+    let after_delete = store.list_app_users(&app.id, None, 1, 10)?;
+    assert_eq!(after_delete.total, 1);
 
     Ok(())
 }
