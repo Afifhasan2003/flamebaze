@@ -7,7 +7,7 @@ Management console service, embedded administration UI, and administrator identi
 - **Argon2id Hashing:** Industry-standard password hashing with individual salt.
 - **SHA-256 Tokens:** High-entropy random session identifiers stored securely as hashes.
 - **Rate-limiting & Lockout:** In-memory tracking of repeated login attempts per IP.
-- **Embedded Web UI:** Pre-built Angular single-page application served via `rust-embed` under `/_console/`.
+- **Embedded Web UI:** Pre-built Angular single-page application served via `rust-embed` at `/`.
 - **Zero Default Credentials:** Operators must initialize administrators via the local CLI:
   ```bash
   flamebaze-console admin create <username>
