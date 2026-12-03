@@ -78,22 +78,38 @@ run-all: _require-ui ## Run ALL services concurrently (Ctrl+C stops all)
 	wait
 
 # ── Admin CLI ──────────────────────────────────────────────────────
-admin-create: _require-ui ## Create admin user (USER=<username>)
-	@if [ -z "$(USER)" ] || [ "$(USER)" = "$$(whoami)" ]; then \
+admin-create: _require-ui ## Create admin user (prompts or pass USER=<username>)
+	@username=""; \
+	if [ "$(origin USER)" = "command line" ] && [ -n "$(USER)" ]; then \
+		username="$(USER)"; \
+	elif [ -t 0 ]; then \
+		printf "Enter admin username: "; \
+		read -r username; \
+	fi; \
+	if [ -z "$$username" ]; then \
 		echo "Usage: make admin-create USER=<username>"; \
+		echo "Example: make admin-create USER=admin"; \
 		exit 1; \
-	fi
-	$(CARGO) run -p flamebaze-console-bin -- admin create $(USER)
+	fi; \
+	$(CARGO) run -p flamebaze-console-bin -- admin create "$$username"
 
 admin-list: _require-ui ## List all admin users
 	$(CARGO) run -p flamebaze-console-bin -- admin list
 
-admin-reset: _require-ui ## Reset admin password (USER=<username>)
-	@if [ -z "$(USER)" ] || [ "$(USER)" = "$$(whoami)" ]; then \
+admin-reset: _require-ui ## Reset admin password (prompts or pass USER=<username>)
+	@username=""; \
+	if [ "$(origin USER)" = "command line" ] && [ -n "$(USER)" ]; then \
+		username="$(USER)"; \
+	elif [ -t 0 ]; then \
+		printf "Enter admin username: "; \
+		read -r username; \
+	fi; \
+	if [ -z "$$username" ]; then \
 		echo "Usage: make admin-reset USER=<username>"; \
+		echo "Example: make admin-reset USER=admin"; \
 		exit 1; \
-	fi
-	$(CARGO) run -p flamebaze-console-bin -- admin reset-password $(USER)
+	fi; \
+	$(CARGO) run -p flamebaze-console-bin -- admin reset-password "$$username"
 
 # ── Code Quality ───────────────────────────────────────────────────
 fmt: ## Format all Rust code
