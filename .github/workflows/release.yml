@@ -106,9 +106,41 @@ jobs:
           name: binaries-${{ matrix.target }}
           path: dist/*
 
+  build-windows-binaries:
+    name: Build Windows Binaries (x86_64-pc-windows-msvc)
+    needs: build-ui
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: angular-dist
+          path: ui/dist/flamebaze-ui/browser
+
+      - name: Compile Release Binaries
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Package Archives
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $bins = @("flamebaze-auth", "flamebaze-flamestore", "flamebaze-storage", "flamebaze-functions", "flamebaze-console")
+          foreach ($bin in $bins) {
+            Compress-Archive -Path "target/x86_64-pc-windows-msvc/release/$bin.exe" -DestinationPath "dist/$bin-x86_64-windows.zip" -Force
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-x86_64-windows
+          path: dist/*
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-binaries, build-macos-binaries]
+    needs: [build-binaries, build-macos-binaries, build-windows-binaries]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

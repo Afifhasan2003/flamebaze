@@ -172,9 +172,16 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
         }
     }
 
+    #[cfg(unix)]
     anyhow::bail!(
         "Permission denied writing to '{}'. Run with: sudo -u flamebaze {}",
         db_path.display(),
         std::env::args().collect::<Vec<_>>().join(" ")
+    );
+
+    #[cfg(not(unix))]
+    anyhow::bail!(
+        "Permission denied writing to '{}'. Check folder permissions or run from an elevated Administrator terminal.",
+        db_path.display()
     );
 }
