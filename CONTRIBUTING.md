@@ -19,9 +19,10 @@ To preserve the intellectual property integrity of Flamebaze:
 ## Development Setup
 
 ### Prerequisites
-- **Rust Toolchain**: 1.78.0+ (installed via rustup).
+- **Rust Toolchain**: 1.78.0+ (installed via rustup; on Windows use the `x86_64-pc-windows-msvc` toolchain with Visual Studio Build Tools).
 - **Node.js**: 20+ LTS and npm 10+.
 - **Angular CLI**: Optional, or use `npm run` scripts inside `ui/`.
+- **Windows Note**: If `make` is not installed (e.g. standard PowerShell), run the manual `npm` and `cargo` commands below directly, starting each service in its own terminal (`cargo run -p flamebaze-<service>-bin`).
 - **Make**: GNU Make (recommended for the quick setup below).
 
 ### Quick Setup (Recommended)
