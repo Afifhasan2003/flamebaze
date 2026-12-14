@@ -35,6 +35,8 @@ pub struct AuthUser {
     pub valid_since: String,
     pub created_at: String,
     pub last_login_at: Option<String>,
+    #[serde(default)]
+    pub custom_claims: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +65,7 @@ pub struct UserProfileUpdate {
     pub display_name: Option<Option<String>>,
     pub photo_url: Option<Option<String>>,
     pub password_hash: Option<String>,
+    pub delete_providers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -252,6 +255,22 @@ impl AuthStore {
             )?;
         }
 
+        if version < 5 {
+            conn.execute_batch(
+                "ALTER TABLE users ADD COLUMN custom_claims TEXT NOT NULL DEFAULT '{}';
+                ALTER TABLE app_oauth_configs ADD COLUMN email_password_enabled INTEGER NOT NULL DEFAULT 1;
+
+                CREATE TABLE IF NOT EXISTS app_authorized_domains (
+                    app_id TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    PRIMARY KEY (app_id, domain)
+                );
+
+                INSERT INTO schema_version (version, applied_at)
+                VALUES (5, datetime('now'));",
+            )?;
+        }
+
         Ok(())
     }
 
@@ -375,11 +394,12 @@ impl AuthStore {
     pub fn upsert_user(&self, user: &AuthUser) -> anyhow::Result<()> {
         let conn = self.get_conn()?;
         let providers_json = serde_json::to_string(&user.providers)?;
+        let claims_json = serde_json::to_string(&user.custom_claims)?;
         conn.execute(
             "INSERT INTO users (
                 uid, app_id, email, email_verified, phone_number, display_name,
-                photo_url, providers, disabled, valid_since, created_at, last_login_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                photo_url, providers, disabled, valid_since, created_at, last_login_at, custom_claims
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
              ON CONFLICT(uid) DO UPDATE SET
                 email = excluded.email,
                 email_verified = excluded.email_verified,
@@ -389,7 +409,8 @@ impl AuthStore {
                 providers = excluded.providers,
                 disabled = excluded.disabled,
                 valid_since = excluded.valid_since,
-                last_login_at = excluded.last_login_at",
+                last_login_at = excluded.last_login_at,
+                custom_claims = excluded.custom_claims",
             params![
                 user.uid,
                 user.app_id,
@@ -403,6 +424,7 @@ impl AuthStore {
                 user.valid_since,
                 user.created_at,
                 user.last_login_at,
+                claims_json,
             ],
         )?;
         Ok(())
@@ -414,13 +436,16 @@ impl AuthStore {
             let found = conn
                 .query_row(
                     "SELECT uid, app_id, email, email_verified, phone_number, display_name,
-                            photo_url, providers, disabled, valid_since, created_at, last_login_at
+                            photo_url, providers, disabled, valid_since, created_at, last_login_at, custom_claims
                      FROM users WHERE app_id = ?1 AND uid = ?2",
                     params![app_id, uid],
                     |row| {
                         let providers_raw: String = row.get(7)?;
                         let providers: Vec<String> =
                             serde_json::from_str(&providers_raw).unwrap_or_default();
+                        let claims_raw: String = row.get(12)?;
+                        let custom_claims: serde_json::Map<String, serde_json::Value> =
+                            serde_json::from_str(&claims_raw).unwrap_or_default();
                         Ok(AuthUser {
                             uid: row.get(0)?,
                             app_id: row.get(1)?,
@@ -434,6 +459,7 @@ impl AuthStore {
                             valid_since: row.get(9)?,
                             created_at: row.get(10)?,
                             last_login_at: row.get(11)?,
+                            custom_claims,
                         })
                     },
                 )
@@ -469,6 +495,7 @@ impl AuthStore {
                                 valid_since: created_at.clone(),
                                 created_at,
                                 last_login_at: row.get(8)?,
+                                custom_claims: serde_json::Map::new(),
                             })
                         },
                     )
@@ -624,6 +651,7 @@ impl AuthStore {
             valid_since: now.clone(),
             created_at: now.clone(),
             last_login_at: Some(now),
+            custom_claims: serde_json::Map::new(),
         })
     }
 
@@ -638,13 +666,16 @@ impl AuthStore {
             let found = conn
                 .query_row(
                     "SELECT uid, app_id, email, email_verified, phone_number, display_name,
-                            photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash
+                            photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash, custom_claims
                      FROM users WHERE app_id = ?1 AND lower(email) = ?2",
                     params![app_id, normalized],
                     |row| {
                         let providers_raw: String = row.get(7)?;
                         let providers: Vec<String> =
                             serde_json::from_str(&providers_raw).unwrap_or_default();
+                        let claims_raw: String = row.get(12 + 1)?;
+                        let custom_claims: serde_json::Map<String, serde_json::Value> =
+                            serde_json::from_str(&claims_raw).unwrap_or_default();
                         let user = AuthUser {
                             uid: row.get(0)?,
                             app_id: row.get(1)?,
@@ -658,6 +689,7 @@ impl AuthStore {
                             valid_since: row.get(9)?,
                             created_at: row.get(10)?,
                             last_login_at: row.get(11)?,
+                            custom_claims,
                         };
                         let pw_hash: Option<String> = row.get(12)?;
                         Ok((user, pw_hash))
@@ -695,6 +727,7 @@ impl AuthStore {
                                 valid_since: created_at.clone(),
                                 created_at,
                                 last_login_at: row.get(8)?,
+                                custom_claims: serde_json::Map::new(),
                             };
                             let pw_hash: Option<String> = row.get(9)?;
                             Ok((user, pw_hash))
@@ -852,6 +885,10 @@ impl AuthStore {
         if let Some(pu) = update.photo_url {
             user.photo_url = pu;
         }
+        if !update.delete_providers.is_empty() {
+            user.providers
+                .retain(|p| !update.delete_providers.iter().any(|d| d == p));
+        }
 
         let conn = self
             .get_conn()
@@ -860,21 +897,32 @@ impl AuthStore {
         if update.password_hash.is_some() {
             user.valid_since = now.clone();
         }
+        let providers_json = serde_json::to_string(&user.providers)
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
 
         conn.execute(
-            "UPDATE users SET email = ?1, email_verified = ?2, display_name = ?3, photo_url = ?4, valid_since = ?5
-             WHERE app_id = ?6 AND uid = ?7",
+            "UPDATE users SET email = ?1, email_verified = ?2, display_name = ?3, photo_url = ?4, providers = ?5, valid_since = ?6
+             WHERE app_id = ?7 AND uid = ?8",
             params![
                 user.email,
                 user.email_verified as i64,
                 user.display_name,
                 user.photo_url,
+                providers_json,
                 user.valid_since,
                 app_id,
                 uid,
             ],
         )
         .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+        for prov in &update.delete_providers {
+            conn.execute(
+                "DELETE FROM federated_identities WHERE app_id = ?1 AND uid = ?2 AND provider_id = ?3",
+                params![app_id, uid, prov],
+            )
+            .map_err(|e| FirebaseError::internal(e.to_string()))?;
+        }
 
         if let Some(pw_hash) = update.password_hash {
             conn.execute(
@@ -1104,6 +1152,7 @@ impl AuthStore {
             valid_since: now.clone(),
             created_at: now.clone(),
             last_login_at: Some(now),
+            custom_claims: serde_json::Map::new(),
         };
         self.upsert_user(&user)
             .map_err(|e| FirebaseError::internal(e.to_string()))?;
@@ -1204,13 +1253,16 @@ impl AuthStore {
             let found = conn
                 .query_row(
                     "SELECT uid, app_id, email, email_verified, phone_number, display_name,
-                            photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash
+                            photo_url, providers, disabled, valid_since, created_at, last_login_at, password_hash, custom_claims
                      FROM users WHERE app_id = ?1 AND phone_number = ?2",
                     params![app_id, phone],
                     |row| {
                         let providers_raw: String = row.get(7)?;
                         let providers: Vec<String> =
                             serde_json::from_str(&providers_raw).unwrap_or_default();
+                        let claims_raw: String = row.get(13)?;
+                        let custom_claims: serde_json::Map<String, serde_json::Value> =
+                            serde_json::from_str(&claims_raw).unwrap_or_default();
                         let user = AuthUser {
                             uid: row.get(0)?,
                             app_id: row.get(1)?,
@@ -1224,6 +1276,7 @@ impl AuthStore {
                             valid_since: row.get(9)?,
                             created_at: row.get(10)?,
                             last_login_at: row.get(11)?,
+                            custom_claims,
                         };
                         let pw_hash: Option<String> = row.get(12)?;
                         Ok((user, pw_hash))
@@ -1260,6 +1313,7 @@ impl AuthStore {
                                 valid_since: created_at.clone(),
                                 created_at,
                                 last_login_at: row.get(8)?,
+                                custom_claims: serde_json::Map::new(),
                             };
                             let pw_hash: Option<String> = row.get(9)?;
                             Ok((user, pw_hash))
@@ -1335,6 +1389,7 @@ impl AuthStore {
             valid_since: now.clone(),
             created_at: now.clone(),
             last_login_at: Some(now),
+            custom_claims: serde_json::Map::new(),
         })
     }
 
@@ -1377,6 +1432,7 @@ impl AuthStore {
             valid_since: now.clone(),
             created_at: now.clone(),
             last_login_at: Some(now),
+            custom_claims: serde_json::Map::new(),
         };
         self.upsert_user(&user)
             .map_err(|e| FirebaseError::internal(e.to_string()))?;
@@ -1463,6 +1519,108 @@ impl AuthStore {
         .map_err(|e| FirebaseError::internal(e.to_string()))?;
 
         Ok(phone_number)
+    }
+
+    pub fn set_user_custom_claims(
+        &self,
+        app_id: &str,
+        uid: &str,
+        claims: serde_json::Map<String, serde_json::Value>,
+    ) -> anyhow::Result<bool> {
+        let claims_json = serde_json::to_string(&claims)?;
+        let conn = self.get_conn()?;
+        let updated = conn.execute(
+            "UPDATE users SET custom_claims = ?1 WHERE app_id = ?2 AND uid = ?3",
+            params![claims_json, app_id, uid],
+        )?;
+        Ok(updated > 0)
+    }
+
+    pub fn set_authorized_domains(&self, app_id: &str, domains: &[String]) -> anyhow::Result<()> {
+        let conn = self.get_conn()?;
+        conn.execute(
+            "DELETE FROM app_authorized_domains WHERE app_id = ?1",
+            params![app_id],
+        )?;
+        for d in domains {
+            let trimmed = d.trim().to_lowercase();
+            if !trimmed.is_empty() {
+                conn.execute(
+                    "INSERT OR IGNORE INTO app_authorized_domains (app_id, domain) VALUES (?1, ?2)",
+                    params![app_id, trimmed],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn get_authorized_domains(&self, app_id: &str) -> anyhow::Result<Vec<String>> {
+        {
+            let conn = self.get_conn()?;
+            let mut stmt = conn.prepare(
+                "SELECT domain FROM app_authorized_domains WHERE app_id = ?1 ORDER BY domain ASC",
+            )?;
+            let rows = stmt.query_map(params![app_id], |row| row.get::<_, String>(0))?;
+            let mut domains = Vec::new();
+            for r in rows {
+                domains.push(r?);
+            }
+            if !domains.is_empty() {
+                return Ok(domains);
+            }
+        }
+
+        if self.admin_db_path.exists() {
+            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
+                if let Ok(mut stmt) = admin_conn.prepare(
+                    "SELECT domain FROM app_authorized_domains WHERE app_id = ?1 ORDER BY domain ASC",
+                ) {
+                    if let Ok(rows) =
+                        stmt.query_map(params![app_id], |row| row.get::<_, String>(0))
+                    {
+                        let domains: Vec<String> = rows.filter_map(Result::ok).collect();
+                        if !domains.is_empty() {
+                            return Ok(domains);
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(vec!["localhost".to_string(), "127.0.0.1".to_string()])
+    }
+
+    pub fn get_email_password_enabled(&self, app_id: &str) -> anyhow::Result<bool> {
+        {
+            let conn = self.get_conn()?;
+            let found: Option<i64> = conn
+                .query_row(
+                    "SELECT email_password_enabled FROM app_oauth_configs WHERE app_id = ?1",
+                    params![app_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(val) = found {
+                return Ok(val != 0);
+            }
+        }
+
+        if self.admin_db_path.exists() {
+            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
+                let found: Option<i64> = admin_conn
+                    .query_row(
+                        "SELECT email_password_enabled FROM app_auth_providers WHERE app_id = ?1",
+                        params![app_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                if let Some(val) = found {
+                    return Ok(val != 0);
+                }
+            }
+        }
+
+        Ok(true)
     }
 }
 

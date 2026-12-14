@@ -27,6 +27,8 @@ pub struct FirebaseClaims {
     pub firebase: FirebaseClaimInfo,
     pub iat: u64,
     pub exp: u64,
+    #[serde(flatten, default)]
+    pub custom_claims: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -61,6 +63,26 @@ impl JwtManager {
             identities.insert("phone".to_string(), serde_json::json!([phone]));
         }
 
+        let mut filtered_claims = serde_json::Map::new();
+        for (k, v) in &user.custom_claims {
+            if !matches!(
+                k.as_str(),
+                "iss"
+                    | "aud"
+                    | "sub"
+                    | "user_id"
+                    | "iat"
+                    | "exp"
+                    | "firebase"
+                    | "email"
+                    | "email_verified"
+                    | "phone_number"
+                    | "name"
+            ) {
+                filtered_claims.insert(k.clone(), v.clone());
+            }
+        }
+
         let claims = FirebaseClaims {
             iss: format!("https://securetoken.google.com/{}", project_id),
             aud: project_id.to_string(),
@@ -76,6 +98,7 @@ impl JwtManager {
             },
             iat: now,
             exp: now + ttl_secs,
+            custom_claims: filtered_claims,
         };
 
         let header = JwtHeader {
