@@ -93,6 +93,42 @@ pub struct PaginatedAppUsers {
     pub page_size: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageSettingsRecord {
+    pub provider: String,
+    pub max_storage_bytes: u64,
+    pub max_file_size_bytes: u64,
+    pub min_free_disk_bytes: u64,
+    pub endpoint_url: String,
+    pub region: String,
+    pub backing_bucket: String,
+    pub access_key_id: String,
+    #[serde(skip_serializing)]
+    pub secret_access_key: String,
+    pub has_secret: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStorageSettingsInput {
+    pub provider: String,
+    pub max_storage_bytes: u64,
+    pub max_file_size_bytes: u64,
+    pub min_free_disk_bytes: u64,
+    #[serde(default)]
+    pub endpoint_url: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub backing_bucket: String,
+    #[serde(default)]
+    pub access_key_id: String,
+    #[serde(default)]
+    pub secret_access_key: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct AdminStore {
     conn: Arc<Mutex<Connection>>,
@@ -230,6 +266,27 @@ impl AdminStore {
 
                 INSERT INTO console_schema_version (version, applied_at)
                 VALUES (3, datetime('now'));",
+            )?;
+        }
+
+        if version < 4 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS storage_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    provider TEXT NOT NULL DEFAULT 'local',
+                    max_storage_bytes INTEGER NOT NULL DEFAULT 10737418240,
+                    max_file_size_bytes INTEGER NOT NULL DEFAULT 104857600,
+                    min_free_disk_bytes INTEGER NOT NULL DEFAULT 1073741824,
+                    endpoint_url TEXT NOT NULL DEFAULT '',
+                    region TEXT NOT NULL DEFAULT 'us-east-1',
+                    backing_bucket TEXT NOT NULL DEFAULT '',
+                    access_key_id TEXT NOT NULL DEFAULT '',
+                    secret_access_key TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
+
+                INSERT INTO console_schema_version (version, applied_at)
+                VALUES (4, datetime('now'));",
             )?;
         }
 
@@ -852,6 +909,120 @@ impl AdminStore {
             params![app_id, uid],
         )?;
         Ok(deleted > 0)
+    }
+
+    pub fn get_storage_settings(&self) -> anyhow::Result<StorageSettingsRecord> {
+        let conn = self.get_conn()?;
+        let row = conn
+            .query_row(
+                "SELECT provider, max_storage_bytes, max_file_size_bytes, min_free_disk_bytes,
+                        endpoint_url, region, backing_bucket, access_key_id, secret_access_key, updated_at
+                 FROM storage_settings WHERE id = 1",
+                [],
+                |row| {
+                    let secret: String = row.get(8)?;
+                    Ok(StorageSettingsRecord {
+                        provider: row.get(0)?,
+                        max_storage_bytes: row.get::<_, i64>(1)? as u64,
+                        max_file_size_bytes: row.get::<_, i64>(2)? as u64,
+                        min_free_disk_bytes: row.get::<_, i64>(3)? as u64,
+                        endpoint_url: row.get(4)?,
+                        region: row.get(5)?,
+                        backing_bucket: row.get(6)?,
+                        access_key_id: row.get(7)?,
+                        has_secret: !secret.is_empty(),
+                        secret_access_key: secret,
+                        updated_at: row.get(9)?,
+                    })
+                },
+            )
+            .optional()?;
+
+        Ok(row.unwrap_or_else(|| StorageSettingsRecord {
+            provider: "local".to_string(),
+            max_storage_bytes: 10 * 1024 * 1024 * 1024,
+            max_file_size_bytes: 100 * 1024 * 1024,
+            min_free_disk_bytes: 1024 * 1024 * 1024,
+            endpoint_url: String::new(),
+            region: "us-east-1".to_string(),
+            backing_bucket: String::new(),
+            access_key_id: String::new(),
+            secret_access_key: String::new(),
+            has_secret: false,
+            updated_at: chrono_now(),
+        }))
+    }
+
+    pub fn upsert_storage_settings(
+        &self,
+        input: UpdateStorageSettingsInput,
+    ) -> anyhow::Result<StorageSettingsRecord> {
+        let provider = input.provider.trim().to_ascii_lowercase();
+        if !matches!(provider.as_str(), "local" | "s3" | "r2") {
+            anyhow::bail!("Unsupported storage provider '{}'", provider);
+        }
+
+        let existing = self.get_storage_settings()?;
+        let secret = match input.secret_access_key.as_deref().map(str::trim) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => existing.secret_access_key,
+        };
+
+        let region = if input.region.trim().is_empty() {
+            if provider == "r2" {
+                "auto".to_string()
+            } else {
+                "us-east-1".to_string()
+            }
+        } else {
+            input.region.trim().to_string()
+        };
+
+        let updated_at = chrono_now();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO storage_settings (
+                id, provider, max_storage_bytes, max_file_size_bytes, min_free_disk_bytes,
+                endpoint_url, region, backing_bucket, access_key_id, secret_access_key, updated_at
+             ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                provider = excluded.provider,
+                max_storage_bytes = excluded.max_storage_bytes,
+                max_file_size_bytes = excluded.max_file_size_bytes,
+                min_free_disk_bytes = excluded.min_free_disk_bytes,
+                endpoint_url = excluded.endpoint_url,
+                region = excluded.region,
+                backing_bucket = excluded.backing_bucket,
+                access_key_id = excluded.access_key_id,
+                secret_access_key = excluded.secret_access_key,
+                updated_at = excluded.updated_at",
+            params![
+                provider,
+                input.max_storage_bytes as i64,
+                input.max_file_size_bytes as i64,
+                input.min_free_disk_bytes as i64,
+                input.endpoint_url.trim(),
+                region,
+                input.backing_bucket.trim(),
+                input.access_key_id.trim(),
+                secret,
+                updated_at,
+            ],
+        )?;
+
+        Ok(StorageSettingsRecord {
+            provider,
+            max_storage_bytes: input.max_storage_bytes,
+            max_file_size_bytes: input.max_file_size_bytes,
+            min_free_disk_bytes: input.min_free_disk_bytes,
+            endpoint_url: input.endpoint_url.trim().to_string(),
+            region,
+            backing_bucket: input.backing_bucket.trim().to_string(),
+            access_key_id: input.access_key_id.trim().to_string(),
+            has_secret: !secret.is_empty(),
+            secret_access_key: secret,
+            updated_at,
+        })
     }
 }
 
