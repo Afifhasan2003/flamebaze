@@ -641,6 +641,7 @@ pub struct UpdateAccountRequest {
     pub password: Option<String>,
     pub email: Option<String>,
     pub delete_attribute: Option<Vec<String>>,
+    pub delete_provider: Option<Vec<String>>,
     #[serde(default)]
     pub return_secure_token: bool,
 }
@@ -716,6 +717,13 @@ pub async fn accounts_update(
                 _ => {}
             }
         }
+    }
+    if let Some(ref providers) = payload.delete_provider {
+        update.delete_providers = providers
+            .iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
     }
 
     let should_rotate_tokens =
@@ -1416,6 +1424,69 @@ pub async fn accounts_sign_in_with_phone_number(
         local_id: user.uid,
         phone_number: phone,
         is_new_user,
+    }))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectAuthConfigResponse {
+    pub name: String,
+    pub sign_in: serde_json::Value,
+    pub authorized_domains: Vec<String>,
+    pub providers: Vec<String>,
+}
+
+pub async fn get_project_config(
+    State(state): State<AuthState>,
+    Path(project_id): Path<String>,
+    Query(query): Query<ApiKeyQuery>,
+) -> Result<Json<ProjectAuthConfigResponse>, FirebaseError> {
+    let app = resolve_app_from_query(&state, &query)?;
+    if app.project_id != project_id {
+        return Err(FirebaseError::new(
+            StatusCode::NOT_FOUND,
+            "PROJECT_NOT_FOUND",
+            "notFound",
+        ));
+    }
+
+    let email_enabled = state
+        .store
+        .get_email_password_enabled(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let google_cfg = state
+        .store
+        .get_google_oauth_config(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let phone_cfg = state
+        .store
+        .get_phone_auth_config(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+    let authorized_domains = state
+        .store
+        .get_authorized_domains(&app.app_id)
+        .map_err(|e| FirebaseError::internal(e.to_string()))?;
+
+    let mut providers = Vec::new();
+    if email_enabled {
+        providers.push("password".to_string());
+    }
+    if google_cfg.enabled {
+        providers.push("google.com".to_string());
+    }
+    if phone_cfg.phone_password_enabled || phone_cfg.phone_otp_enabled {
+        providers.push("phone".to_string());
+    }
+
+    Ok(Json(ProjectAuthConfigResponse {
+        name: format!("projects/{}/config", app.project_id),
+        sign_in: serde_json::json!({
+            "email": { "enabled": email_enabled, "passwordRequired": true },
+            "phoneNumber": { "enabled": phone_cfg.phone_password_enabled || phone_cfg.phone_otp_enabled },
+            "google": { "enabled": google_cfg.enabled, "clientId": google_cfg.client_id },
+        }),
+        authorized_domains,
+        providers,
     }))
 }
 
