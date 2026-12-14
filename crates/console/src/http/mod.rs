@@ -50,6 +50,10 @@ pub fn create_router(state: AppState) -> Router {
             "/_admin/apps/:id/auth/users/:uid/reset-password",
             post(auth_admin::reset_user_password),
         )
+        .route(
+            "/_admin/apps/:id/auth/domains",
+            get(auth_admin::get_domains).put(auth_admin::update_domains),
+        )
         .fallback(static_or_spa_handler)
         .with_state(state)
 }
