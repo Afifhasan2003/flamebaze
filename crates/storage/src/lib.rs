@@ -37,7 +37,10 @@ pub fn create_router_with_state(state: AppState) -> Router {
         )
         .route(
             "/v0/b/:bucket/o",
-            get(handlers::list_objects).post(handlers::upload_object),
+            get(handlers::list_objects)
+                .post(handlers::upload_object)
+                .put(handlers::resumable_put)
+                .delete(handlers::resumable_delete),
         )
         .route(
             "/v0/b/:bucket/o/*object",
