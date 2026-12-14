@@ -10,35 +10,23 @@ Flamebaze is an open-source, self-hosted, Firebase-compatible backend suite desi
 
 Flamebaze is structured as modular, independent micro-services or unified single-host binaries sharing common storage and configuration conventions.
 
-```
-                      +-----------------------------+
-                      |   firebase-js-sdk (Client)   |
-                      +--------------+--------------+
-                                     |
-               +---------------------+---------------------+
-               |                     |                     |
-               v                     v                     v
-      +--------------------+ +--------------------+ +--------------------+
-      |  flamebaze-auth    | |flamebaze-flamestore| | flamebaze-storage  |
-      |   (Port 9099)      | |    (Port 8080)     | |    (Port 9199)     |
-      +--------+-----------+ +--------+-----------+ +--------+-----------+
-               |                      |                      |
-               |                      |                      |
-               +----------------------+----------------------+
-                                      |
-               +----------------------+----------------------+
-               |                                             |
-               v                                             v
-      +--------------------+                        +--------------------+
-      |flamebaze-functions |                        | flamebaze-console  |
-      |   (Port 5001)      |                        |    (Port 4000)     |
-      +--------+-----------+                        +--------+-----------+
-               |                                             |
-               v                                             v
-      +--------------------+                        +--------------------+
-      |    node-runner     |                        |   Embedded UI &    |
-      |  (Worker daemon)   |                        |   Admin SQLite     |
-      +--------------------+                        +--------------------+
+```mermaid
+flowchart TD
+    Client["firebase-js-sdk (Client)"]
+
+    Client --> Auth["flamebaze-auth<br/>Port 9099"]
+    Client --> Flamestore["flamebaze-flamestore<br/>Port 8080"]
+    Client --> Storage["flamebaze-storage<br/>Port 9199"]
+
+    Auth --> Bus(( ))
+    Flamestore --> Bus
+    Storage --> Bus
+
+    Bus --> Functions["flamebaze-functions<br/>Port 5001"]
+    Bus --> Console["flamebaze-console<br/>Port 4000"]
+
+    Functions --> Runner["node-runner<br/>(Worker daemon)"]
+    Console --> ConsoleData["Embedded UI &<br/>Admin SQLite"]
 ```
 
 ---
