@@ -45,6 +45,9 @@ ui-build: _ensure-ui-deps ## Build Angular SPA (required before Rust compilation
 ui-dev: _ensure-ui-deps ## Start Angular dev server on :4200 (proxies to :4000)
 	cd $(UI_DIR) && $(NPM) run start
 
+ui-test: _ensure-ui-deps ## Run Angular unit/component tests
+	cd $(UI_DIR) && $(NPM) test
+
 # ── Build ──────────────────────────────────────────────────────────
 build: ui-build build-rust ## Build UI + full Rust workspace
 
