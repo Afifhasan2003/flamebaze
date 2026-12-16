@@ -104,6 +104,42 @@ pub struct PaginatedAppUsers {
     pub page_size: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageSettingsRecord {
+    pub provider: String,
+    pub max_storage_bytes: u64,
+    pub max_file_size_bytes: u64,
+    pub min_free_disk_bytes: u64,
+    pub endpoint_url: String,
+    pub region: String,
+    pub backing_bucket: String,
+    pub access_key_id: String,
+    #[serde(skip_serializing)]
+    pub secret_access_key: String,
+    pub has_secret: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStorageSettingsInput {
+    pub provider: String,
+    pub max_storage_bytes: u64,
+    pub max_file_size_bytes: u64,
+    pub min_free_disk_bytes: u64,
+    #[serde(default)]
+    pub endpoint_url: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub backing_bucket: String,
+    #[serde(default)]
+    pub access_key_id: String,
+    #[serde(default)]
+    pub secret_access_key: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct AdminStore {
     conn: Arc<Mutex<Connection>>,
@@ -125,6 +161,7 @@ impl AdminStore {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
 
         let store = Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -137,14 +174,14 @@ impl AdminStore {
         let conn = self.get_conn()?;
 
         conn.execute(
-            "CREATE TABLE IF NOT EXISTS schema_version (
+            "CREATE TABLE IF NOT EXISTS console_schema_version (
                 version INTEGER PRIMARY KEY,
                 applied_at TEXT NOT NULL
             );",
             [],
         )?;
 
-        let mut stmt = conn.prepare("SELECT MAX(version) FROM schema_version")?;
+        let mut stmt = conn.prepare("SELECT MAX(version) FROM console_schema_version")?;
         let current_version: Option<i64> = stmt.query_row([], |row| row.get(0)).unwrap_or(None);
         let version = current_version.unwrap_or(0);
 
@@ -179,7 +216,7 @@ impl AdminStore {
                     FOREIGN KEY(admin_id) REFERENCES admins(id) ON DELETE CASCADE
                 );
 
-                INSERT INTO schema_version (version, applied_at)
+                INSERT INTO console_schema_version (version, applied_at)
                 VALUES (1, datetime('now'));",
             )?;
         }
@@ -194,7 +231,7 @@ impl AdminStore {
                     created_at TEXT NOT NULL
                 );
 
-                INSERT INTO schema_version (version, applied_at)
+                INSERT INTO console_schema_version (version, applied_at)
                 VALUES (2, datetime('now'));",
             )?;
         }
@@ -214,45 +251,81 @@ impl AdminStore {
                     FOREIGN KEY(app_id) REFERENCES apps(id) ON DELETE CASCADE
                 );
 
-                CREATE TABLE IF NOT EXISTS app_users (
+                CREATE TABLE IF NOT EXISTS users (
                     uid TEXT PRIMARY KEY,
                     app_id TEXT NOT NULL,
                     email TEXT,
-                    phone TEXT,
-                    password_hash TEXT,
+                    email_verified INTEGER NOT NULL DEFAULT 0,
+                    phone_number TEXT,
                     display_name TEXT,
+                    photo_url TEXT,
                     providers TEXT NOT NULL DEFAULT '[]',
                     disabled INTEGER NOT NULL DEFAULT 0,
+                    valid_since TEXT NOT NULL DEFAULT '0',
                     created_at TEXT NOT NULL,
-                    last_sign_in_at TEXT,
-                    FOREIGN KEY(app_id) REFERENCES apps(id) ON DELETE CASCADE
+                    last_login_at TEXT,
+                    password_hash TEXT
                 );
 
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_app_users_app_email
-                    ON app_users(app_id, email) WHERE email IS NOT NULL;
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_app_users_app_phone
-                    ON app_users(app_id, phone) WHERE phone IS NOT NULL;
-                CREATE INDEX IF NOT EXISTS idx_app_users_app_created
-                    ON app_users(app_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_users_app_id ON users(app_id);
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_app_email
+                    ON users(app_id, email) WHERE email IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_app_phone
+                    ON users(app_id, phone_number) WHERE phone_number IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS idx_users_app_created
+                    ON users(app_id, created_at DESC);
 
-                INSERT INTO schema_version (version, applied_at)
+                INSERT INTO console_schema_version (version, applied_at)
                 VALUES (3, datetime('now'));",
             )?;
         }
 
         if version < 4 {
             conn.execute_batch(
-                "ALTER TABLE app_users ADD COLUMN custom_claims TEXT NOT NULL DEFAULT '{}';
+                "CREATE TABLE IF NOT EXISTS storage_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    provider TEXT NOT NULL DEFAULT 'local',
+                    max_storage_bytes INTEGER NOT NULL DEFAULT 10737418240,
+                    max_file_size_bytes INTEGER NOT NULL DEFAULT 104857600,
+                    min_free_disk_bytes INTEGER NOT NULL DEFAULT 1073741824,
+                    endpoint_url TEXT NOT NULL DEFAULT '',
+                    region TEXT NOT NULL DEFAULT 'us-east-1',
+                    backing_bucket TEXT NOT NULL DEFAULT '',
+                    access_key_id TEXT NOT NULL DEFAULT '',
+                    secret_access_key TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
 
-                CREATE TABLE IF NOT EXISTS app_authorized_domains (
+                INSERT INTO console_schema_version (version, applied_at)
+                VALUES (4, datetime('now'));",
+            )?;
+        }
+
+        if version < 5 {
+            let has_claims: bool = conn
+                .query_row(
+                    "SELECT 1 FROM pragma_table_info('users') WHERE name = 'custom_claims'",
+                    [],
+                    |_| Ok(true),
+                )
+                .optional()?
+                .unwrap_or(false);
+            if !has_claims {
+                conn.execute(
+                    "ALTER TABLE users ADD COLUMN custom_claims TEXT NOT NULL DEFAULT '{}';",
+                    [],
+                )?;
+            }
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS app_authorized_domains (
                     app_id TEXT NOT NULL,
                     domain TEXT NOT NULL,
                     PRIMARY KEY (app_id, domain),
                     FOREIGN KEY(app_id) REFERENCES apps(id) ON DELETE CASCADE
                 );
 
-                INSERT INTO schema_version (version, applied_at)
-                VALUES (4, datetime('now'));",
+                INSERT INTO console_schema_version (version, applied_at)
+                VALUES (5, datetime('now'));",
             )?;
         }
 
@@ -682,18 +755,18 @@ impl AdminStore {
         let (total, users) = if let Some(q) = query {
             let pattern = format!("%{}%", q);
             let total: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM app_users
+                "SELECT COUNT(*) FROM users
                  WHERE app_id = ?1
-                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)",
+                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone_number, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)",
                 params![app_id, pattern],
                 |row| row.get(0),
             )?;
 
             let mut stmt = conn.prepare(
-                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, custom_claims
-                 FROM app_users
+                "SELECT uid, app_id, email, phone_number, display_name, providers, disabled, created_at, last_login_at, custom_claims
+                 FROM users
                  WHERE app_id = ?1
-                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)
+                   AND (uid LIKE ?2 OR COALESCE(email, '') LIKE ?2 OR COALESCE(phone_number, '') LIKE ?2 OR COALESCE(display_name, '') LIKE ?2)
                  ORDER BY created_at DESC
                  LIMIT ?3 OFFSET ?4",
             )?;
@@ -708,14 +781,14 @@ impl AdminStore {
             (total as usize, list)
         } else {
             let total: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM app_users WHERE app_id = ?1",
+                "SELECT COUNT(*) FROM users WHERE app_id = ?1",
                 params![app_id],
                 |row| row.get(0),
             )?;
 
             let mut stmt = conn.prepare(
-                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, custom_claims
-                 FROM app_users
+                "SELECT uid, app_id, email, phone_number, display_name, providers, disabled, created_at, last_login_at, custom_claims
+                 FROM users
                  WHERE app_id = ?1
                  ORDER BY created_at DESC
                  LIMIT ?2 OFFSET ?3",
@@ -796,8 +869,8 @@ impl AdminStore {
 
         let conn = self.get_conn()?;
         conn.execute(
-            "INSERT INTO app_users (uid, app_id, email, phone, password_hash, display_name, providers, disabled, created_at, last_sign_in_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, NULL)",
+            "INSERT INTO users (uid, app_id, email, email_verified, phone_number, password_hash, display_name, providers, disabled, valid_since, created_at, last_login_at)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, 0, ?8, ?8, NULL)",
             params![
                 uid,
                 app_id,
@@ -832,7 +905,7 @@ impl AdminStore {
     ) -> anyhow::Result<Option<AppUserRecord>> {
         let conn = self.get_conn()?;
         let updated = conn.execute(
-            "UPDATE app_users SET disabled = ?1 WHERE app_id = ?2 AND uid = ?3",
+            "UPDATE users SET disabled = ?1 WHERE app_id = ?2 AND uid = ?3",
             params![disabled as i64, app_id, uid],
         )?;
         if updated == 0 {
@@ -841,8 +914,8 @@ impl AdminStore {
 
         let user = conn
             .query_row(
-                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, custom_claims
-                 FROM app_users WHERE app_id = ?1 AND uid = ?2",
+                "SELECT uid, app_id, email, phone_number, display_name, providers, disabled, created_at, last_login_at, custom_claims
+                 FROM users WHERE app_id = ?1 AND uid = ?2",
                 params![app_id, uid],
                 map_app_user_row,
             )
@@ -859,8 +932,8 @@ impl AdminStore {
         let conn = self.get_conn()?;
         let existing = conn
             .query_row(
-                "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, custom_claims
-                 FROM app_users WHERE app_id = ?1 AND uid = ?2",
+                "SELECT uid, app_id, email, phone_number, display_name, providers, disabled, created_at, last_login_at, custom_claims
+                 FROM users WHERE app_id = ?1 AND uid = ?2",
                 params![app_id, uid],
                 map_app_user_row,
             )
@@ -899,8 +972,8 @@ impl AdminStore {
 
         let claims_json = serde_json::to_string(&user.custom_claims)?;
         conn.execute(
-            "UPDATE app_users
-             SET disabled = ?1, display_name = ?2, email = ?3, phone = ?4, custom_claims = ?5
+            "UPDATE users
+             SET disabled = ?1, display_name = ?2, email = ?3, phone_number = ?4, custom_claims = ?5
              WHERE app_id = ?6 AND uid = ?7",
             params![
                 user.disabled as i64,
@@ -970,7 +1043,7 @@ impl AdminStore {
         let hash = Self::hash_password(pw)?;
         let conn = self.get_conn()?;
         let updated = conn.execute(
-            "UPDATE app_users SET password_hash = ?1 WHERE app_id = ?2 AND uid = ?3",
+            "UPDATE users SET password_hash = ?1 WHERE app_id = ?2 AND uid = ?3",
             params![hash, app_id, uid],
         )?;
         Ok(updated > 0)
@@ -979,10 +1052,124 @@ impl AdminStore {
     pub fn delete_app_user(&self, app_id: &str, uid: &str) -> anyhow::Result<bool> {
         let conn = self.get_conn()?;
         let deleted = conn.execute(
-            "DELETE FROM app_users WHERE app_id = ?1 AND uid = ?2",
+            "DELETE FROM users WHERE app_id = ?1 AND uid = ?2",
             params![app_id, uid],
         )?;
         Ok(deleted > 0)
+    }
+
+    pub fn get_storage_settings(&self) -> anyhow::Result<StorageSettingsRecord> {
+        let conn = self.get_conn()?;
+        let row = conn
+            .query_row(
+                "SELECT provider, max_storage_bytes, max_file_size_bytes, min_free_disk_bytes,
+                        endpoint_url, region, backing_bucket, access_key_id, secret_access_key, updated_at
+                 FROM storage_settings WHERE id = 1",
+                [],
+                |row| {
+                    let secret: String = row.get(8)?;
+                    Ok(StorageSettingsRecord {
+                        provider: row.get(0)?,
+                        max_storage_bytes: row.get::<_, i64>(1)? as u64,
+                        max_file_size_bytes: row.get::<_, i64>(2)? as u64,
+                        min_free_disk_bytes: row.get::<_, i64>(3)? as u64,
+                        endpoint_url: row.get(4)?,
+                        region: row.get(5)?,
+                        backing_bucket: row.get(6)?,
+                        access_key_id: row.get(7)?,
+                        has_secret: !secret.is_empty(),
+                        secret_access_key: secret,
+                        updated_at: row.get(9)?,
+                    })
+                },
+            )
+            .optional()?;
+
+        Ok(row.unwrap_or_else(|| StorageSettingsRecord {
+            provider: "local".to_string(),
+            max_storage_bytes: 10 * 1024 * 1024 * 1024,
+            max_file_size_bytes: 100 * 1024 * 1024,
+            min_free_disk_bytes: 1024 * 1024 * 1024,
+            endpoint_url: String::new(),
+            region: "us-east-1".to_string(),
+            backing_bucket: String::new(),
+            access_key_id: String::new(),
+            secret_access_key: String::new(),
+            has_secret: false,
+            updated_at: chrono_now(),
+        }))
+    }
+
+    pub fn upsert_storage_settings(
+        &self,
+        input: UpdateStorageSettingsInput,
+    ) -> anyhow::Result<StorageSettingsRecord> {
+        let provider = input.provider.trim().to_ascii_lowercase();
+        if !matches!(provider.as_str(), "local" | "s3" | "r2") {
+            anyhow::bail!("Unsupported storage provider '{}'", provider);
+        }
+
+        let existing = self.get_storage_settings()?;
+        let secret = match input.secret_access_key.as_deref().map(str::trim) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => existing.secret_access_key,
+        };
+
+        let region = if input.region.trim().is_empty() {
+            if provider == "r2" {
+                "auto".to_string()
+            } else {
+                "us-east-1".to_string()
+            }
+        } else {
+            input.region.trim().to_string()
+        };
+
+        let updated_at = chrono_now();
+        let conn = self.get_conn()?;
+        conn.execute(
+            "INSERT INTO storage_settings (
+                id, provider, max_storage_bytes, max_file_size_bytes, min_free_disk_bytes,
+                endpoint_url, region, backing_bucket, access_key_id, secret_access_key, updated_at
+             ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                provider = excluded.provider,
+                max_storage_bytes = excluded.max_storage_bytes,
+                max_file_size_bytes = excluded.max_file_size_bytes,
+                min_free_disk_bytes = excluded.min_free_disk_bytes,
+                endpoint_url = excluded.endpoint_url,
+                region = excluded.region,
+                backing_bucket = excluded.backing_bucket,
+                access_key_id = excluded.access_key_id,
+                secret_access_key = excluded.secret_access_key,
+                updated_at = excluded.updated_at",
+            params![
+                provider,
+                input.max_storage_bytes as i64,
+                input.max_file_size_bytes as i64,
+                input.min_free_disk_bytes as i64,
+                input.endpoint_url.trim(),
+                region,
+                input.backing_bucket.trim(),
+                input.access_key_id.trim(),
+                secret,
+                updated_at,
+            ],
+        )?;
+
+        Ok(StorageSettingsRecord {
+            provider,
+            max_storage_bytes: input.max_storage_bytes,
+            max_file_size_bytes: input.max_file_size_bytes,
+            min_free_disk_bytes: input.min_free_disk_bytes,
+            endpoint_url: input.endpoint_url.trim().to_string(),
+            region,
+            backing_bucket: input.backing_bucket.trim().to_string(),
+            access_key_id: input.access_key_id.trim().to_string(),
+            has_secret: !secret.is_empty(),
+            secret_access_key: secret,
+            updated_at,
+        })
     }
 }
 

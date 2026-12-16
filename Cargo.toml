@@ -21,7 +21,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Flamebaze Contributors"]
 license = "Apache-2.0"
-repository = "https://github.com/flamebaze/flamebase"
+repository = "https://github.com/flamebaze/flamebaze"
 
 [workspace.dependencies]
 flamebaze-common = { path = "crates/common" }

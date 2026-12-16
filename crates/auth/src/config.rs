@@ -9,6 +9,8 @@ pub struct AuthConfig {
     pub port: u16,
     #[serde(default = "default_data_dir")]
     pub data_dir: String,
+    #[serde(default)]
+    pub allow_mock_oauth: bool,
 }
 
 fn default_host() -> String {
@@ -29,6 +31,7 @@ impl Default for AuthConfig {
             host: default_host(),
             port: default_port(),
             data_dir: default_data_dir(),
+            allow_mock_oauth: false,
         }
     }
 }
@@ -84,6 +87,9 @@ impl AuthConfig {
         }
         if let Ok(dir_env) = std::env::var("FLAMEBAZE_DATA_DIR") {
             config.data_dir = dir_env;
+        }
+        if let Ok(mock_env) = std::env::var("FLAMEBAZE_AUTH_DEV_MOCK_OAUTH") {
+            config.allow_mock_oauth = matches!(mock_env.as_str(), "1" | "true" | "TRUE");
         }
 
         Ok(config)
