@@ -2,12 +2,14 @@ pub mod backend;
 pub mod config;
 pub mod error;
 pub mod handlers;
+pub mod s3;
 pub mod store;
 
 pub use config::StorageConfig;
+pub use s3::S3Backend;
 
 use axum::{extract::DefaultBodyLimit, http::StatusCode, routing::get, Router};
-use backend::LocalBackend;
+use backend::{LocalBackend, StorageBackend};
 use flamebaze_common::{wait_for_shutdown_signal, AdminAuth, QuotaPolicy, Unlimited};
 use handlers::AppState;
 use std::net::SocketAddr;
@@ -37,7 +39,10 @@ pub fn create_router_with_state(state: AppState) -> Router {
         )
         .route(
             "/v0/b/:bucket/o",
-            get(handlers::list_objects).post(handlers::upload_object),
+            get(handlers::list_objects)
+                .post(handlers::upload_object)
+                .put(handlers::resumable_put)
+                .delete(handlers::resumable_delete),
         )
         .route(
             "/v0/b/:bucket/o/*object",
@@ -77,7 +82,11 @@ pub async fn run(
 
     let storage_dir = Path::new(&cfg.data_dir).join("storage");
     let store = StorageStore::open(storage_dir.join("storage.db"))?;
-    let backend = Arc::new(LocalBackend::new(storage_dir.join("blobs"))?);
+    let backend: Arc<dyn StorageBackend> = match cfg.provider.trim().to_ascii_lowercase().as_str() {
+        "local" | "" => Arc::new(LocalBackend::new(storage_dir.join("blobs"))?),
+        "s3" | "r2" => Arc::new(S3Backend::from_config(&cfg)?),
+        other => anyhow::bail!("Unsupported storage provider '{}'", other),
+    };
 
     let state = AppState {
         config: cfg,

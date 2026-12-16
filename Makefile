@@ -2,7 +2,7 @@
        ui-install ui-build ui-dev \
        run-console run-auth run-flamestore run-storage run-functions run-all dev \
        admin-create admin-list admin-reset \
-       fmt lint test check \
+       fmt lint test test-sdk check \
        docker-up docker-down docker-build docker-logs \
        clean clean-data \
        _ensure-ui-deps _require-ui _print-ports
@@ -132,6 +132,11 @@ lint: ## Run fmt check + clippy
 
 test: ## Run all workspace tests
 	$(CARGO) test --workspace
+
+test-sdk: _require-ui ## Run Firebase JS SDK E2E compatibility tests
+	$(CARGO) build -p flamebaze-console-bin -p flamebaze-auth-bin
+	@[ -d tests/firebase-sdk/node_modules ] || (cd tests/firebase-sdk && $(NPM) install)
+	cd tests/firebase-sdk && $(NPM) test
 
 check: lint test ## Full CI check (fmt + clippy + tests)
 	@echo ""
