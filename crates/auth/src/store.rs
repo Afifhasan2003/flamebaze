@@ -267,7 +267,7 @@ impl AuthStore {
                     PRIMARY KEY (app_id, domain)
                 );
 
-                INSERT INTO schema_version (version, applied_at)
+                INSERT INTO auth_schema_version (version, applied_at)
                 VALUES (5, datetime('now'));",
             )?;
         }
@@ -437,43 +437,6 @@ impl AuthStore {
                 .optional()?;
             if found.is_some() {
                 return Ok(found);
-            }
-        }
-
-        // Fallback: check Console's admin.db app_users if present.
-        if self.admin_db_path.exists() {
-            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
-                let found = admin_conn
-                    .query_row(
-                        "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at
-                         FROM app_users WHERE app_id = ?1 AND uid = ?2",
-                        params![app_id, uid],
-                        |row| {
-                            let providers_raw: String = row.get(5)?;
-                            let providers: Vec<String> =
-                                serde_json::from_str(&providers_raw).unwrap_or_default();
-                            let created_at: String = row.get(7)?;
-                            Ok(AuthUser {
-                                uid: row.get(0)?,
-                                app_id: row.get(1)?,
-                                email: row.get(2)?,
-                                email_verified: false,
-                                phone_number: row.get(3)?,
-                                display_name: row.get(4)?,
-                                photo_url: None,
-                                providers,
-                                disabled: row.get::<_, i64>(6)? != 0,
-                                valid_since: created_at.clone(),
-                                created_at,
-                                last_login_at: row.get(8)?,
-                                custom_claims: serde_json::Map::new(),
-                            })
-                        },
-                    )
-                    .optional()?;
-                if found.is_some() {
-                    return Ok(found);
-                }
             }
         }
 
@@ -669,45 +632,6 @@ impl AuthStore {
                 .optional()?;
             if found.is_some() {
                 return Ok(found);
-            }
-        }
-
-        // Fallback: check Console's admin.db app_users if present.
-        if self.admin_db_path.exists() {
-            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
-                let found = admin_conn
-                    .query_row(
-                        "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, password_hash
-                         FROM app_users WHERE app_id = ?1 AND lower(email) = ?2",
-                        params![app_id, normalized],
-                        |row| {
-                            let providers_raw: String = row.get(5)?;
-                            let providers: Vec<String> =
-                                serde_json::from_str(&providers_raw).unwrap_or_default();
-                            let created_at: String = row.get(7)?;
-                            let user = AuthUser {
-                                uid: row.get(0)?,
-                                app_id: row.get(1)?,
-                                email: row.get(2)?,
-                                email_verified: false,
-                                phone_number: row.get(3)?,
-                                display_name: row.get(4)?,
-                                photo_url: None,
-                                providers,
-                                disabled: row.get::<_, i64>(6)? != 0,
-                                valid_since: created_at.clone(),
-                                created_at,
-                                last_login_at: row.get(8)?,
-                                custom_claims: serde_json::Map::new(),
-                            };
-                            let pw_hash: Option<String> = row.get(9)?;
-                            Ok((user, pw_hash))
-                        },
-                    )
-                    .optional()?;
-                if found.is_some() {
-                    return Ok(found);
-                }
             }
         }
 
@@ -1250,44 +1174,6 @@ impl AuthStore {
             }
         }
 
-        if self.admin_db_path.exists() {
-            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
-                let found = admin_conn
-                    .query_row(
-                        "SELECT uid, app_id, email, phone, display_name, providers, disabled, created_at, last_sign_in_at, password_hash
-                         FROM app_users WHERE app_id = ?1 AND phone = ?2",
-                        params![app_id, phone],
-                        |row| {
-                            let providers_raw: String = row.get(5)?;
-                            let providers: Vec<String> =
-                                serde_json::from_str(&providers_raw).unwrap_or_default();
-                            let created_at: String = row.get(7)?;
-                            let user = AuthUser {
-                                uid: row.get(0)?,
-                                app_id: row.get(1)?,
-                                email: row.get(2)?,
-                                email_verified: false,
-                                phone_number: row.get(3)?,
-                                display_name: row.get(4)?,
-                                photo_url: None,
-                                providers,
-                                disabled: row.get::<_, i64>(6)? != 0,
-                                valid_since: created_at.clone(),
-                                created_at,
-                                last_login_at: row.get(8)?,
-                                custom_claims: serde_json::Map::new(),
-                            };
-                            let pw_hash: Option<String> = row.get(9)?;
-                            Ok((user, pw_hash))
-                        },
-                    )
-                    .optional()?;
-                if found.is_some() {
-                    return Ok(found);
-                }
-            }
-        }
-
         Ok(None)
     }
 
@@ -1530,23 +1416,16 @@ impl AuthStore {
             if !domains.is_empty() {
                 return Ok(domains);
             }
-        }
-
-        if self.admin_db_path.exists() {
-            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
-                if let Ok(mut stmt) = admin_conn.prepare(
-                    "SELECT domain FROM app_authorized_domains WHERE app_id = ?1 ORDER BY domain ASC",
-                ) {
-                    if let Ok(rows) =
-                        stmt.query_map(params![app_id], |row| row.get::<_, String>(0))
-                    {
-                        let domains: Vec<String> = rows.filter_map(Result::ok).collect();
-                        if !domains.is_empty() {
-                            return Ok(domains);
-                        }
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT domain FROM app_authorized_domains WHERE app_id = ?1 ORDER BY domain ASC",
+            ) {
+                if let Ok(rows) = stmt.query_map(params![app_id], |row| row.get::<_, String>(0)) {
+                    let extra_domains: Vec<String> = rows.filter_map(Result::ok).collect();
+                    if !extra_domains.is_empty() {
+                        return Ok(extra_domains);
                     }
                 }
-            }
+            };
         }
 
         Ok(vec!["localhost".to_string(), "127.0.0.1".to_string()])
@@ -1565,20 +1444,15 @@ impl AuthStore {
             if let Some(val) = found {
                 return Ok(val != 0);
             }
-        }
-
-        if self.admin_db_path.exists() {
-            if let Ok(admin_conn) = Connection::open(&self.admin_db_path) {
-                let found: Option<i64> = admin_conn
-                    .query_row(
-                        "SELECT email_password_enabled FROM app_auth_providers WHERE app_id = ?1",
-                        params![app_id],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                if let Some(val) = found {
-                    return Ok(val != 0);
-                }
+            if let Ok(Some(val)) = conn
+                .query_row(
+                    "SELECT email_password_enabled FROM app_auth_providers WHERE app_id = ?1",
+                    params![app_id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()
+            {
+                return Ok(val != 0);
             }
         }
 
