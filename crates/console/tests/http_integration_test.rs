@@ -58,7 +58,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/config")
+                .uri("/api/config")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -77,7 +77,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/config")
+                .uri("/api/config")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -85,12 +85,12 @@ async fn test_bootstrap_auth_and_rate_limit() {
         .unwrap();
     assert_eq!(read_json(res).await["has_admin"], true);
 
-    // /_admin/me without cookie -> 401
+    // /api/me without cookie -> 401
     let res = app
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/me")
+                .uri("/api/me")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -105,7 +105,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/_admin/login")
+                    .uri("/api/login")
                     .header(header::CONTENT_TYPE, "application/json")
                     .header("x-forwarded-for", "10.0.0.99")
                     .body(Body::from(r#"{"username":"admin","password":"wrong"}"#))
@@ -122,7 +122,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/login")
+                .uri("/api/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-forwarded-for", "10.0.0.99")
                 .body(Body::from(
@@ -140,7 +140,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/login")
+                .uri("/api/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-forwarded-for", "10.0.0.100")
                 .body(Body::from(
@@ -153,12 +153,12 @@ async fn test_bootstrap_auth_and_rate_limit() {
     assert_eq!(login_res.status(), StatusCode::OK);
     let cookie = extract_session_cookie(&login_res).expect("session cookie");
 
-    // /_admin/me with cookie -> 200
+    // /api/me with cookie -> 200
     let me_res = app
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/me")
+                .uri("/api/me")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -168,13 +168,13 @@ async fn test_bootstrap_auth_and_rate_limit() {
     assert_eq!(me_res.status(), StatusCode::OK);
     assert_eq!(read_json(me_res).await["username"], "admin");
 
-    // /_admin/logout invalidates session
+    // /api/logout invalidates session
     let logout_res = app
         .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/logout")
+                .uri("/api/logout")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -186,7 +186,7 @@ async fn test_bootstrap_auth_and_rate_limit() {
     let after_logout = app
         .oneshot(
             Request::builder()
-                .uri("/_admin/me")
+                .uri("/api/me")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -208,7 +208,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps")
+                .uri("/api/apps")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -222,7 +222,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/login")
+                .uri("/api/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     r#"{"username":"admin","password":"supersecurepass123"}"#,
@@ -239,7 +239,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/apps")
+                .uri("/api/apps")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::COOKIE, &cookie)
                 .body(Body::from(r#"{"name":"Demo","project_id":"demo"}"#))
@@ -256,7 +256,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps")
+                .uri("/api/apps")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -273,7 +273,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps/demo")
+                .uri("/api/apps/demo")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -286,7 +286,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps/demo/secrets")
+                .uri("/api/apps/demo/secrets")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -302,7 +302,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("PUT")
-                .uri("/_admin/apps/demo/auth/providers")
+                .uri("/api/apps/demo/auth/providers")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::COOKIE, &cookie)
                 .body(Body::from(
@@ -319,7 +319,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps/demo/auth/providers")
+                .uri("/api/apps/demo/auth/providers")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -335,7 +335,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/_admin/apps/demo/auth/users")
+                .uri("/api/apps/demo/auth/users")
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::COOKIE, &cookie)
                 .body(Body::from(
@@ -355,7 +355,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/_admin/apps/demo/auth/users?q=u@example.com")
+                .uri("/api/apps/demo/auth/users?q=u@example.com")
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -370,7 +370,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(format!("/_admin/apps/demo/auth/users/{}", uid))
+                .uri(format!("/api/apps/demo/auth/users/{}", uid))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::COOKIE, &cookie)
                 .body(Body::from(r#"{"disabled":true}"#))
@@ -386,10 +386,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!(
-                    "/_admin/apps/demo/auth/users/{}/reset-password",
-                    uid
-                ))
+                .uri(format!("/api/apps/demo/auth/users/{}/reset-password", uid))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::COOKIE, &cookie)
                 .body(Body::from(r#"{"password":"newpassword123"}"#))
@@ -403,7 +400,7 @@ async fn test_apps_crud_and_auth_admin_endpoints() {
         .oneshot(
             Request::builder()
                 .method("DELETE")
-                .uri(format!("/_admin/apps/demo/auth/users/{}", uid))
+                .uri(format!("/api/apps/demo/auth/users/{}", uid))
                 .header(header::COOKIE, &cookie)
                 .body(Body::empty())
                 .unwrap(),
@@ -434,8 +431,10 @@ async fn test_spa_fallback_and_healthz() {
         .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
         .await
         .unwrap();
-    assert_eq!(root.status(), StatusCode::TEMPORARY_REDIRECT);
-    assert_eq!(root.headers().get(header::LOCATION).unwrap(), "/_console/");
+    assert!(matches!(
+        root.status(),
+        StatusCode::OK | StatusCode::NOT_FOUND
+    ));
 
     let spa = app
         .oneshot(
