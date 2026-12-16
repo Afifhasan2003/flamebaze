@@ -31,6 +31,13 @@ pub enum AdminCommands {
 
         #[arg(short, long, default_value = "superadmin", help = "Role")]
         role: String,
+
+        #[arg(
+            long,
+            env = "FLAMEBAZE_ADMIN_PASSWORD",
+            help = "Password (non-interactive; min 10 characters)"
+        )]
+        password: Option<String>,
     },
 
     #[command(about = "Reset an administrator's password")]
@@ -48,23 +55,38 @@ pub fn run_cli_command(cli: &Cli, cfg: &ConsoleConfig) -> anyhow::Result<bool> {
         return Ok(false);
     }
 
-    let db_path = cfg.data_dir.join("admin.db");
+    let db_path = cfg.data_dir.join("flamebaze.db");
     ensure_writable_or_elevate(&db_path)?;
 
     let store = AdminStore::new(&db_path)?;
 
     match &cli.command {
         None | Some(Commands::Serve) => Ok(false),
-        Some(Commands::Admin(AdminCommands::Create { username, role })) => {
+        Some(Commands::Admin(AdminCommands::Create {
+            username,
+            role,
+            password,
+        })) => {
             println!("Creating administrator: {}", username);
-            let p1 = rpassword::prompt_password("Enter password (min 10 characters): ")?;
-            if p1.len() < 10 {
-                anyhow::bail!("Password must be at least 10 characters long");
-            }
-            let p2 = rpassword::prompt_password("Confirm password: ")?;
-            if p1 != p2 {
-                anyhow::bail!("Passwords do not match");
-            }
+            let p1 = match password {
+                Some(pw) => {
+                    if pw.len() < 10 {
+                        anyhow::bail!("Password must be at least 10 characters long");
+                    }
+                    pw.clone()
+                }
+                None => {
+                    let p1 = rpassword::prompt_password("Enter password (min 10 characters): ")?;
+                    if p1.len() < 10 {
+                        anyhow::bail!("Password must be at least 10 characters long");
+                    }
+                    let p2 = rpassword::prompt_password("Confirm password: ")?;
+                    if p1 != p2 {
+                        anyhow::bail!("Passwords do not match");
+                    }
+                    p1
+                }
+            };
             let rec = store.create_admin(username, &p1, role)?;
             println!(
                 "Successfully created admin '{}' (ID: {}).",
@@ -172,9 +194,16 @@ fn ensure_writable_or_elevate(db_path: &PathBuf) -> anyhow::Result<()> {
         }
     }
 
+    #[cfg(unix)]
     anyhow::bail!(
         "Permission denied writing to '{}'. Run with: sudo -u flamebaze {}",
         db_path.display(),
         std::env::args().collect::<Vec<_>>().join(" ")
+    );
+
+    #[cfg(not(unix))]
+    anyhow::bail!(
+        "Permission denied writing to '{}'. Check folder permissions or run from an elevated Administrator terminal.",
+        db_path.display()
     );
 }

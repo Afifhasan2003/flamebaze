@@ -5,7 +5,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --proxy-config proxy.conf.json",
-    "build": "ng build --base-href /_console/"
+    "build": "ng build --base-href /"
   },
   "dependencies": {
     "@angular/animations": "^18.0.0",
