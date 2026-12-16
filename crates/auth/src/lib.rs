@@ -54,6 +54,15 @@ pub fn create_router(state: AuthState) -> Router {
             "/v1/oauth/google/callback",
             get(handlers::oauth_google_callback),
         )
+        // Project Auth Config routes
+        .route(
+            "/v1/projects/:project_id/config",
+            get(handlers::get_project_config),
+        )
+        .route(
+            "/identitytoolkit.googleapis.com/v1/projects/:project_id/config",
+            get(handlers::get_project_config),
+        )
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)

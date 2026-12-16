@@ -47,6 +47,7 @@ async fn setup_test_app() -> (
         valid_since: "1700000000".to_string(),
         created_at: "1700000000".to_string(),
         last_login_at: Some("1700000100".to_string()),
+        custom_claims: serde_json::Map::new(),
     };
     store.upsert_user(&user).expect("upsert user");
 

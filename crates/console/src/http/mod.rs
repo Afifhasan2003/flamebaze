@@ -4,6 +4,7 @@ pub mod config;
 pub mod login;
 pub mod ratelimit;
 pub mod storage_admin;
+pub mod storage_settings;
 
 use crate::admin_store::AdminStore;
 use crate::config::ConsoleConfig;
@@ -58,6 +59,15 @@ pub fn create_router(state: AppState) -> Router {
         .route(
             "/api/apps/:id/storage/usage",
             get(storage_admin::get_storage_usage),
+        )
+        .route(
+            "/api/admin/settings/storage",
+            get(storage_settings::get_storage_settings)
+                .put(storage_settings::update_storage_settings),
+        )
+        .route(
+            "/api/admin/settings/storage/test",
+            post(storage_settings::test_storage_connection),
         )
         .fallback(static_or_spa_handler)
         .with_state(state)
